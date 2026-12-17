@@ -218,8 +218,8 @@ function New-FooterLink {
     return $link
 }
 
-$releaseLink = New-FooterLink -Text 'GitHub releases' -Url 'https://github.com/ragnarok179/FrameGenNG/releases/latest' -X 31
-$helpLink = New-FooterLink -Text 'Help' -Url 'https://github.com/ragnarok179/FrameGenNG#readme' -X 132
+$releaseLink = New-FooterLink -Text 'GitHub releases' -Url 'https://github.com/sorelo/Beam-FG/releases/latest' -X 31
+$helpLink = New-FooterLink -Text 'Help' -Url 'https://github.com/sorelo/Beam-FG#readme' -X 132
 $footer.Controls.AddRange(@($releaseLink, $helpLink))
 
 $closeButton = New-FrameGenNGButton -Text 'Close' -X 363 -Y 14 -Width 82 -Height 28 -Colors $colors -DialogResult Cancel

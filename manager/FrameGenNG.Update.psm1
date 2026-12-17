@@ -1,7 +1,7 @@
 ﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:DefaultReleaseApi = 'https://api.github.com/repos/ragnarok179/FrameGenNG/releases?per_page=20'
+$script:DefaultReleaseApi = 'https://api.github.com/repos/sorelo/Beam-FG/releases?per_page=20'
 
 function ConvertTo-FrameGenNGVersion {
     param([Parameter(Mandatory)][string]$Version)
@@ -113,7 +113,7 @@ function Select-FrameGenNGRelease {
             CurrentVersion = $CurrentVersion
             LatestVersion = $null
             UpdateAvailable = $false
-            ReleaseUrl = 'https://github.com/ragnarok179/FrameGenNG/releases'
+            ReleaseUrl = 'https://github.com/sorelo/Beam-FG/releases'
             Message = 'No compatible published release was found.'
         }
     }
