@@ -15,6 +15,7 @@ RTX 20 and 30 series use a compatibility layer. Start with **2×**, especially o
 - BeamNG.drive running in DirectX 12
 - An up-to-date GPU driver and enough free VRAM
 - Hardware-accelerated GPU scheduling enabled for DLSS-G
+- **NVIDIA Smooth Motion disabled** in the NVIDIA App (both Global and BeamNG.drive profiles) — driver-level Smooth Motion conflicts with DX12 swapchain frame generation and causes severe VRAM leaks and visual artifacts
 
 ## Using Frame Generation
 
@@ -38,6 +39,8 @@ I still recommend a baseline of at least 30 fps while playing. The higher your b
 BeamNG will warn about `dxgi.dll` and, on RTX 20/30, `d3d12.dll`. This is expected: these proxy libraries load the FrameGenNG graphics layer. Select **Cancel** in that warning if you do not want BeamNG to show it again.
 
 Other graphics injectors or wrappers that install their own `dxgi.dll` or `d3d12.dll` next to the BeamNG executable may conflict with FrameGenNG. Remove or disable the other injector before installing FrameGenNG.
+
+On NVIDIA GPUs, make sure **Smooth Motion** is turned **Off** in the NVIDIA App (both Global and BeamNG.drive profiles). Running driver-level Smooth Motion alongside FrameGenNG (or while toggling HDR) causes severe VRAM leaks and artifacting.
 
 The Steam Overlay remains available for Steam Input and Steam Controller support. Other known third-party overlays stay blocked by the Frame Generation renderer for stability.
 

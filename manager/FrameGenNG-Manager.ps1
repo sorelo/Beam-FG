@@ -62,6 +62,7 @@ function Invoke-CommandLineAction {
             $installationState = Install-FrameGenNG -GameRoot $GameRoot -LauncherIni $LauncherIni -Profile $Profile
             Sync-NativeDiagnosticPreference -InstallationState $installationState
             Write-Host "FrameGenNG $($installationState.version) installed with profile $($installationState.profile)." -ForegroundColor Green
+            Write-Host 'Important for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.' -ForegroundColor Yellow
         }
         'Reinstall' {
             $installationState = Reinstall-FrameGenNG -GameRoot $GameRoot -LauncherIni $LauncherIni
@@ -669,7 +670,7 @@ $installButton.Add_Click({
         $installationState = Install-FrameGenNG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni -Profile $Profile
         Sync-NativeDiagnosticPreference -InstallationState $installationState
         Write-ManagerLog -Message "Installation complete: $($installationState.profile)."
-        [System.Windows.Forms.MessageBox]::Show('FrameGenNG is installed with Frame Generation disabled. Start BeamNG, select a supported upscaler, then enable Frame Generation in the graphics settings.', 'Installation complete', 'OK', 'Information') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("FrameGenNG is installed with Frame Generation disabled. Start BeamNG, select a supported upscaler, then enable Frame Generation in the graphics settings.`r`n`r`nImportant for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.", 'Installation complete', 'OK', 'Information') | Out-Null
     } catch {
         Write-ManagerLog -Message "Error: $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Installation failed', 'OK', 'Error') | Out-Null

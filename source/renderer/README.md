@@ -16,6 +16,7 @@ The renderer changes are split into focused patches applied after the upstream p
 - `vulkan-unsupported-passthrough.patch` clears the unsupported Frame Generation backend and leaves Vulkan presentation untouched when the selected upscaler has no supported Vulkan Frame Generation path.
 - `vulkan-shutdown-boundary.patch` releases FidelityFX and Vulkan upscaler contexts at the first safe shutdown boundary, even when BeamNG stops presenting before destroying its swapchain.
 - `dlssg-hud-detection.patch` enables HUDless buffer detection for DLSS-G, aligns HUD tracking reset/cleanup with swapchain resizes and BeamNG exit, and avoids false-positive pre-tonemap upscaler captures.
+- `vram-leak-fixes.patch` fixes swapchain release refcount leaks, frees Streamline DLSS-G resources across context/swapchain teardown and resizes, drives `DeferredRelease::Process()` during FG presents, refreshes swapchain metadata/buffers on resize, and drops unused COM refcounts and mip allocations.
 
 Together, these patches provide:
 
@@ -61,6 +62,7 @@ git -C FrameGenNGEngine-source apply ..\native-upscaler-timing-guard.patch
 git -C FrameGenNGEngine-source apply ..\native-fsr-scrgb-and-frame-size.patch
 git -C FrameGenNGEngine-source apply ..\beamng-041.patch
 git -C FrameGenNGEngine-source apply ..\dlssg-hud-detection.patch
+git -C FrameGenNGEngine-source apply ..\vram-leak-fixes.patch
 ```
 
 Then build the x64 Release solution with Visual Studio and the dependencies documented by OptiScaler. The patch is distributed under the same GPLv3 terms as the modified work.

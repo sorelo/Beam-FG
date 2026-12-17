@@ -1,0 +1,362 @@
+diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+index 22fe99f..459cf69 100644
+--- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
++++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+@@ -14,7 +14,9 @@
+ #include <hudfix/Hudfix_Dx12.h>
+ #include <resource_tracking/ResTrack_Dx12.h>
+ 
++#include <misc/DeferredRelease.h>
+ #include <misc/FrameLimit.h>
++#include <proxies/Streamline_Proxy.h>
+ 
+ #include <misc/IdentifyGpu.h>
+ #include <hooks/Reflex_Hooks.h>
+@@ -396,6 +398,51 @@ void FGHooks::ConfigureBeamNGFrameGeneration()
+              magic_enum::enum_name(profile.output), multiplier, config->FGHUDFix.value_or_default());
+ }
+ 
++static bool WaitForQueueIdle(ID3D12CommandQueue* queue, ID3D12Fence* fence, HANDLE fenceEvent, UINT64& fenceValue);
++
++namespace
++{
++void RefreshFgSwapchainState(IDXGISwapChain* swapChain)
++{
++    if (swapChain == nullptr)
++        return;
++
++    DXGI_SWAP_CHAIN_DESC desc {};
++    if (FAILED(swapChain->GetDesc(&desc)))
++    {
++        LOG_WARN("Can't get FG swapchain desc!");
++        return;
++    }
++
++    auto& state = State::Instance();
++    state.currentSwapchainDesc = desc;
++    state.scBuffers.clear();
++
++    for (UINT i = 0; i < desc.BufferCount; ++i)
++    {
++        IUnknown* buffer = nullptr;
++        if (SUCCEEDED(swapChain->GetBuffer(i, IID_PPV_ARGS(&buffer))) && buffer != nullptr)
++        {
++            state.scBuffers.push_back(buffer);
++            buffer->Release();
++        }
++    }
++}
++
++void FreeDlssgResourcesIfIdle()
++{
++    auto& state = State::Instance();
++    if (state.activeFgOutput != FGOutput::DLSSG || state.isShuttingDown || FGHooks::BeamNGShutdownRequested())
++        return;
++
++    if (StreamlineProxy::FreeResources() == nullptr)
++        return;
++
++    const auto res = StreamlineProxy::FreeResources()(sl::kFeatureDLSS_G, sl::ViewportHandle(0));
++    LOG_DEBUG("Streamline FreeResources(DLSS_G) result: {}", (int32_t) res);
++}
++} // namespace
++
+ void FGHooks::PollBeamNGFrameGenerationSettings()
+ {
+     PollBeamNGFrameGenerationSettingsInternal();
+@@ -624,6 +671,8 @@ HRESULT FGHooks::CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI
+             BeamNGHdrBridge::TranslateFormat(pDesc->BufferDesc.Format, BeamNGHdrBridge::IsActive());
+ 
+         scResult = fg->CreateSwapchain(pFactory, cq, pDesc, ppSwapChain, true);
++        cq->Release();
++        cq = nullptr;
+ 
+         // Looks like game is creating new swapchain,
+         // without releasing old one, be sure gpu is in idle state
+@@ -740,6 +789,8 @@ HRESULT FGHooks::CreateSwapChainForHwnd(IDXGIFactory* pFactory, IUnknown* pDevic
+         pDesc->Format = BeamNGHdrBridge::TranslateFormat(pDesc->Format, BeamNGHdrBridge::IsActive());
+ 
+         scResult = fg->CreateSwapchain1(pFactory, cq, hWnd, pDesc, pFullscreenDesc, ppSwapChain, true);
++        cq->Release();
++        cq = nullptr;
+ 
+         // Looks like game is creating new swapchain,
+         // without releasing old one, be sure gpu is in idle state
+@@ -801,6 +852,8 @@ void FGHooks::SetFGSwapchain(IDXGISwapChain* pSwapChain, HWND hWnd)
+     State::Instance().currentFGSwapchain = pSwapChain;
+     State::Instance().currentSwapchain = pSwapChain;
+ 
++    RefreshFgSwapchainState(pSwapChain);
++
+     HookFGSwapchain(pSwapChain);
+ }
+ 
+@@ -1209,6 +1262,12 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+         fg->UpdateTarget();
+         fg->Deactivate();
+ 
++        if (State::Instance().currentCommandQueue != nullptr && resizeFence != nullptr && resizeFenceEvent != nullptr)
++        {
++            resizeFenceValue++;
++            WaitForQueueIdle(State::Instance().currentCommandQueue, resizeFence, resizeFenceEvent, resizeFenceValue);
++        }
++
+         // Let's try Dx11 like approach on Dx12
+         std::shared_lock<std::shared_mutex> resizeLock(_resizeMutex, std::defer_lock);
+         if (State::Instance().activeFgOutput == FGOutput::XeFG &&
+@@ -1218,6 +1277,9 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+         }
+     }
+ 
++    FreeDlssgResourcesIfIdle();
++    State::Instance().scBuffers.clear();
++
+     if (State::Instance().swapchainInteropApi == SwapchainInteropApi::None)
+     {
+         ResTrack_Dx12::ClearPossibleHudless();
+@@ -1270,6 +1332,8 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+ 
+     if (result == S_OK)
+     {
++        RefreshFgSwapchainState(This);
++
+         if (hdrTransition.managesState && o_FGSCSetColorSpace1 != nullptr)
+         {
+             const auto targetColorSpace = hdrTransition.requestedMode
+@@ -1479,6 +1543,12 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+         fg->UpdateTarget();
+         fg->Deactivate();
+ 
++        if (State::Instance().currentCommandQueue != nullptr && resizeFence != nullptr && resizeFenceEvent != nullptr)
++        {
++            resizeFenceValue++;
++            WaitForQueueIdle(State::Instance().currentCommandQueue, resizeFence, resizeFenceEvent, resizeFenceValue);
++        }
++
+         // Let's try Dx11 like approach on Dx12
+         std::shared_lock<std::shared_mutex> resizeLock(_resizeMutex, std::defer_lock);
+         if (State::Instance().activeFgOutput == FGOutput::XeFG &&
+@@ -1492,6 +1562,9 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+     if (Config::Instance()->OverlayMenu.value_or_default())
+         MenuOverlayDx::CleanupRenderTarget(false, NULL);
+ 
++    FreeDlssgResourcesIfIdle();
++    State::Instance().scBuffers.clear();
++
+     if (State::Instance().swapchainInteropApi == SwapchainInteropApi::None)
+     {
+         ResTrack_Dx12::ClearPossibleHudless();
+@@ -1546,6 +1619,8 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+ 
+     if (result == S_OK)
+     {
++        RefreshFgSwapchainState(This);
++
+         if (hdrTransition.managesState && o_FGSCSetColorSpace1 != nullptr)
+         {
+             const auto targetColorSpace = hdrTransition.requestedMode
+@@ -1885,6 +1960,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+     else
+         result = o_FGSCPresent1((IDXGISwapChain1*) This, SyncInterval, Flags, pPresentParameters);
+ 
++    if (willPresent)
++        DeferredRelease::Process();
++
+     if (gameQueue != nullptr)
+         InputCommon::fg_game_present(gameQueue, true, frameMultiplier);
+ 
+@@ -1958,11 +2036,11 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+ 
+ ULONG FGHooks::hkFGRelease(IUnknown* This)
+ {
+-    // We already released this one, prevent crashes
+     if (This == oldSwapChain)
+     {
+-        LOG_DEBUG("Release called on old swapchain, skipping release and returning 0");
+-        return 0;
++        LOG_DEBUG("Release called on old swapchain, forwarding release");
++        oldSwapChain = nullptr;
++        return o_FGRelease(This);
+     }
+ 
+ #if (XEFG_RESOURCE_REF_LIMIT == 0)
+@@ -2005,11 +2083,12 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+                 LOG_DEBUG("WaitForSingleObject result: {}", waitResult);
+             }
+ 
+-            DXGI_SWAP_CHAIN_DESC scDesc {};
+-            ((IDXGISwapChain*) This)->GetDesc(&scDesc);
+-
+-            // Release swapchain backbuffers to prevent errors when releasing FG swapchain
++            if (State::Instance().activeFgOutput == FGOutput::XeFG)
+             {
++                DXGI_SWAP_CHAIN_DESC scDesc {};
++                ((IDXGISwapChain*) This)->GetDesc(&scDesc);
++
++                // Release swapchain backbuffers to prevent errors when releasing FG swapchain
+                 for (UINT i = 0; i < scDesc.BufferCount; i++)
+                 {
+                     ID3D12Resource* backBuffer = nullptr;
+@@ -2037,6 +2116,14 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+                 }
+             }
+ 
++            State::Instance().scBuffers.clear();
++            if (State::Instance().swapchainInteropApi == SwapchainInteropApi::None)
++            {
++                ResTrack_Dx12::ClearPossibleHudless();
++                Hudfix_Dx12::ResetCounters();
++                Hudfix_Dx12::ReleaseBuffers();
++            }
++
+             // To prevent deadlock when FG release the swapchain
+             skipReleaseChecks = true;
+ 
+@@ -2048,6 +2135,8 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+ 
+             LOG_DEBUG("FG Swapchain released, clearing currentFGSwapchain");
+             State::Instance().currentFGSwapchain = nullptr;
++            if (State::Instance().currentSwapchain == This)
++                State::Instance().currentSwapchain = nullptr;
+ 
+             if (State::Instance().currentWrappedSwapchain != nullptr &&
+                 State::Instance().currentSwapchainDesc.OutputWindow == _hwnd)
+@@ -2062,9 +2151,10 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+                 State::Instance().currentWrappedSwapchain = nullptr;
+             }
+ 
++            const ULONG finalRef = o_FGRelease(This);
+             skipReleaseChecks = false;
+ 
+-            return 0;
++            return finalRef;
+         }
+     }
+     else
+diff --git a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+index 98cd55e..5f69144 100644
+--- a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
++++ b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+@@ -274,6 +274,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChain(IDXGIFactory* realFactory, Wrap
+ 
+                     LOG_INFO("Captured D3D12 device from command queue: {:X}", (UINT64) device);
+                     D3D12Hooks::HookDevice(State::Instance().currentD3D12Device);
++                    device->Release();
+                 }
+             }
+         }
+@@ -299,9 +300,11 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChain(IDXGIFactory* realFactory, Wrap
+             {
+                 ApplyBeamNGHdrBridgeColorSpace(*ppSwapChain, hdrBridgeActive);
+                 State::Instance().currentSwapchainDesc = localDesc;
++                cq->Release();
+                 return FGSCResult;
+             }
+         }
++        cq->Release();
+     }
+     else
+     {
+@@ -682,6 +685,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
+ 
+                     LOG_INFO("Captured D3D12 device from command queue: {:X}", (UINT64) device);
+                     D3D12Hooks::HookDevice(State::Instance().currentD3D12Device);
++                    device->Release();
+                 }
+             }
+         }
+@@ -709,9 +713,11 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
+             {
+                 ApplyBeamNGHdrBridgeColorSpace((IDXGISwapChain*) *ppSwapChain, hdrBridgeActive);
+                 ((IDXGISwapChain*) *ppSwapChain)->GetDesc(&State::Instance().currentSwapchainDesc);
++                cq->Release();
+                 return FGSCResult;
+             }
+         }
++        cq->Release();
+     }
+     else
+     {
+diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+index 4534e83..07a35ad 100644
+--- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+@@ -11,6 +11,7 @@
+ #include <resource_tracking/ResTrack_dx12.h>
+ 
+ #include <hooks/DxgiFactory_Hooks.h>
++#include <hooks/FG_Hooks.h>
+ #include <misc/BeamNGHdrBridge.h>
+ 
+ #include <magic_enum.hpp>
+@@ -204,7 +205,16 @@ void DLSSG_Dx12::CreateContext(ID3D12Device* device, FG_Constants& fgConstants)
+ void DLSSG_Dx12::DestroyFGContext()
+ {
+     Deactivate();
++
++    if (!State::Instance().isShuttingDown && !FGHooks::BeamNGShutdownRequested() &&
++        StreamlineProxy::FreeResources() != nullptr)
++    {
++        const auto res = StreamlineProxy::FreeResources()(sl::kFeatureDLSS_G, _viewport);
++        LOG_DEBUG("DestroyFGContext FreeResources(DLSS_G) result: {}", (int32_t) res);
++    }
++
+     ReleaseObjects();
++    _device = nullptr;
+ }
+ 
+ bool DLSSG_Dx12::Shutdown()
+@@ -919,19 +929,19 @@ bool DLSSG_Dx12::ReleaseSwapchain(HWND hwnd)
+ 
+     MenuOverlayDx::CleanupRenderTarget(true, NULL);
+ 
+-    // if (_fgContext != nullptr)
+-    //     DestroyFGContext();
+-
+-    // if (!State::Instance().isShuttingDown)
+-    //{
+-    //     if (_swapChainContext != nullptr)
+-    //         DestroySwapchainContext();
++    Deactivate();
+ 
+-    //    _swapChainContext = nullptr;
+-    //    State::Instance().currentFGSwapchain = nullptr;
+-    //}
++    if (!State::Instance().isShuttingDown && !FGHooks::BeamNGShutdownRequested() &&
++        StreamlineProxy::FreeResources() != nullptr)
++    {
++        const auto res = StreamlineProxy::FreeResources()(sl::kFeatureDLSS_G, _viewport);
++        LOG_DEBUG("ReleaseSwapchain FreeResources(DLSS_G) result: {}", (int32_t) res);
++    }
+ 
+     ReleaseObjects();
++    _swapChain = nullptr;
++    _device = nullptr;
++    _hwnd = nullptr;
+ 
+     if (Config::Instance()->FGUseMutexForSwapchain.value_or_default())
+     {
+diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+index 12eef0c..e20c6ff 100644
+--- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+@@ -156,6 +156,9 @@ bool Hudfix_Dx12::CreateBufferResource(ID3D12Device* InDevice, ResourceInfo* InS
+ 
+     D3D12_RESOURCE_DESC texDesc = InSource->buffer->GetDesc();
+     texDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++    texDesc.MipLevels = 1;
++    texDesc.Alignment = 0;
++    texDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+ 
+     hr = InDevice->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE, &texDesc, InState, nullptr,
+                                            IID_PPV_ARGS(OutResource));
+@@ -204,6 +207,9 @@ bool Hudfix_Dx12::CreateBufferResourceWithSize(ID3D12Device* InDevice, ResourceI
+ 
+     D3D12_RESOURCE_DESC texDesc = InSource->buffer->GetDesc();
+     texDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++    texDesc.MipLevels = 1;
++    texDesc.Alignment = 0;
++    texDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+ 
+     texDesc.Width = InWidth;
+     texDesc.Height = InHeight;
