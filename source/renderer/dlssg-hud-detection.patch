@@ -1,0 +1,268 @@
+diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+index 5cd10d3..22fe99f 100644
+--- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
++++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+@@ -378,6 +378,11 @@ void FGHooks::ConfigureBeamNGFrameGeneration()
+     config->FGOutput.set_volatile_value(profile.output);
+     config->FGNvngxReplacement.set_volatile_value(FGNvngxReplacement::None);
+     config->FGEnabled.set_volatile_value(settings->enabled && profile.IsSupported());
++
++    // Keep HUDless detection active only on DLSS-G so BeamNG's HUD does not flicker or bleed into generated frames.
++    if (profile.output != FGOutput::DLSSG)
++        config->FGHUDFix.set_volatile_value(false);
++
+     const int multiplier = ApplyBeamNGInterpolationCount(config, profile.output, settings->multiplier);
+ 
+     if (!profile.IsSupported())
+@@ -387,8 +392,8 @@ void FGHooks::ConfigureBeamNGFrameGeneration()
+         return;
+     }
+ 
+-    LOG_INFO("BeamNG upscaler '{}' selected FG output {} at {}x", settings->upscaler,
+-             magic_enum::enum_name(profile.output), multiplier);
++    LOG_INFO("BeamNG upscaler '{}' selected FG output {} at {}x (hudFix={})", settings->upscaler,
++             magic_enum::enum_name(profile.output), multiplier, config->FGHUDFix.value_or_default());
+ }
+ 
+ void FGHooks::PollBeamNGFrameGenerationSettings()
+@@ -1213,6 +1218,13 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+         }
+     }
+ 
++    if (State::Instance().swapchainInteropApi == SwapchainInteropApi::None)
++    {
++        ResTrack_Dx12::ClearPossibleHudless();
++        Hudfix_Dx12::ResetCounters();
++        Hudfix_Dx12::ReleaseBuffers();
++    }
++
+     _skipResize1 = true;
+ 
+     // Release swapchain backbuffers to prevent errors when resizing
+@@ -1480,6 +1492,13 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+     if (Config::Instance()->OverlayMenu.value_or_default())
+         MenuOverlayDx::CleanupRenderTarget(false, NULL);
+ 
++    if (State::Instance().swapchainInteropApi == SwapchainInteropApi::None)
++    {
++        ResTrack_Dx12::ClearPossibleHudless();
++        Hudfix_Dx12::ResetCounters();
++        Hudfix_Dx12::ReleaseBuffers();
++    }
++
+     // Release swapchain backbuffers to prevent errors when resizing
+     //    if (State::Instance().activeFgOutput == FGOutput::XeFG)
+     //    {
+diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
+index c98a000..16be7c5 100644
+--- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
++++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
+@@ -13,6 +13,8 @@ class DLSSG_Dx12 : public virtual IFGFeature_Dx12, public DLSSG_Common
+     uint32_t _width = 0;
+     uint32_t _height = 0;
+     std::optional<bool> _haveHudless = std::nullopt;
++    DXGI_FORMAT _lastHudlessFormat[BUFFER_COUNT] {};
++    bool _loggedHudlessActive = false;
+ 
+     ID3D12Fence* dlssgFence[BUFFER_COUNT] = {};
+     UINT64 lastOptionFrame = 0;
+diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+index 0d0dfbf..4534e83 100644
+--- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+@@ -338,6 +338,10 @@ void DLSSG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
+         LOG_DEBUG("!FGEnabled");
+         Deactivate();
+         ReleaseResourceCopies();
++        _haveHudless.reset();
++        _loggedHudlessActive = false;
++        for (size_t i = 0; i < BUFFER_COUNT; i++)
++            _lastHudlessFormat[i] = DXGI_FORMAT_UNKNOWN;
+ 
+         state.clearCapturedHudlesses = true;
+         Hudfix_Dx12::ResetCounters();
+@@ -387,6 +391,12 @@ void DLSSG_Dx12::ReleaseObjects()
+     _mvFlip.reset();
+     _depthFlip.reset();
+ 
++    _haveHudless.reset();
++    _loggedHudlessActive = false;
++    for (size_t i = 0; i < BUFFER_COUNT; i++)
++        _lastHudlessFormat[i] = DXGI_FORMAT_UNKNOWN;
++
++    Hudfix_Dx12::ReleaseBuffers();
+     ReleaseResourceCopies();
+ }
+ 
+@@ -626,6 +636,7 @@ bool DLSSG_Dx12::Present()
+     {
+         LOG_DEBUG("Pausing FG");
+         Deactivate();
++        _haveHudless.reset();
+         _waitingNewFrameData = true;
+         return false;
+     }
+@@ -776,16 +787,18 @@ bool DLSSG_Dx12::SetResource(Dx12Resource* inputResource)
+ 
+         if (type == FG_ResourceType::HudlessColor)
+         {
+-            static DXGI_FORMAT lastFormat[BUFFER_COUNT] = {};
+             auto desc = fResource->GetResource()->GetDesc();
+ 
+-            if (lastFormat[fIndex] != DXGI_FORMAT_UNKNOWN && lastFormat[fIndex] != desc.Format)
++            if (_lastHudlessFormat[fIndex] != DXGI_FORMAT_UNKNOWN && _lastHudlessFormat[fIndex] != desc.Format)
+             {
++                LOG_INFO("DLSS-G HUDless format changed on slot {} ({} -> {}), resetting FG state", fIndex,
++                         (UINT) _lastHudlessFormat[fIndex], (UINT) desc.Format);
++                _lastHudlessFormat[fIndex] = desc.Format;
+                 State::Instance().fgChanged = true;
+                 return false;
+             }
+ 
+-            lastFormat[fIndex] = desc.Format;
++            _lastHudlessFormat[fIndex] = desc.Format;
+         }
+ 
+         sl::Resource resource {};
+@@ -844,8 +857,11 @@ bool DLSSG_Dx12::SetResource(Dx12Resource* inputResource)
+                 return false;
+             }
+ 
++            auto* tagCmdList = (resourceTag.lifecycle == sl::ResourceLifecycle::eValidUntilPresent)
++                                   ? nullptr
++                                   : fResource->cmdList;
+             auto result =
+-                StreamlineProxy::SetTagForFrame()(*_frameToken, _viewport, &resourceTag, 1, fResource->cmdList);
++                StreamlineProxy::SetTagForFrame()(*_frameToken, _viewport, &resourceTag, 1, tagCmdList);
+             LOG_DEBUG("SetTagForFrame, frameId: {}, type: {} result: {} ({})", frameId, magic_enum::enum_name(type),
+                       magic_enum::enum_name(result), (int32_t) result);
+ 
+@@ -854,6 +870,14 @@ bool DLSSG_Dx12::SetResource(Dx12Resource* inputResource)
+                 PauseAfterError();
+                 return false;
+             }
++
++            if (type == FG_ResourceType::HudlessColor && !_loggedHudlessActive)
++            {
++                _loggedHudlessActive = true;
++                LOG_INFO("DLSS-G HUD detection active: HUDLessColor {}x{} format={} state={:#x}",
++                         fResource->width, fResource->height, (UINT) fResource->GetResource()->GetDesc().Format,
++                         (UINT) fResource->state);
++            }
+         }
+ 
+         // Potentially we don't need to restore but do it just to be safe
+diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+index b48d338..a0377a0 100644
+--- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
++++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+@@ -244,6 +244,13 @@ void UpscalerInputsDx12::UpscaleEnd(ID3D12GraphicsCommandList* InCmdList, NVSDK_
+             // For signal after mv & depth copies
+             Hudfix_Dx12::UpscaleEnd(feature->FrameCount(), State::Instance().lastFGFrameTime);
+ 
++            // BeamNG's DLSS output is pre-tonemap linear HDR; let ResTrack capture the post-tonemap pre-HUD frame.
++            if (State::Instance().activeFgOutput == FGOutput::DLSSG &&
++                !Config::Instance()->FGHUDFixExtended.value_or_default())
++            {
++                return;
++            }
++
+             ID3D12Resource* output = nullptr;
+             if (InParameters->Get(NVSDK_NGX_Parameter_Output, &output) != NVSDK_NGX_Result_Success)
+                 InParameters->Get(NVSDK_NGX_Parameter_Output, (void**) &output);
+diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+index f54abec..0b840a7 100644
+--- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+@@ -6,6 +6,7 @@
+ #include <Config.h>
+ 
+ #include <framegen/IFGFeature_Dx12.h>
++#include <hooks/FG_Hooks.h>
+ #include <resource_tracking/ResTrack_dx12.h>
+ #include <misc/DeferredRelease.h>
+ 
+@@ -298,7 +299,8 @@ inline static std::string GetDispatchString(UINT source)
+ 
+ bool Hudfix_Dx12::CheckResource(ResourceInfo* resource)
+ {
+-    if (resource == nullptr || resource->buffer == nullptr || State::Instance().isShuttingDown)
++    if (resource == nullptr || resource->buffer == nullptr || State::Instance().isShuttingDown ||
++        FGHooks::BeamNGShutdownRequested())
+     {
+         // LOG_TRACE("Resource is null or shutting down!");
+         return false;
+@@ -482,7 +484,7 @@ bool Hudfix_Dx12::IsResourceCheckActive()
+         return false;
+     }
+ 
+-    if (State::Instance().isShuttingDown)
++    if (State::Instance().isShuttingDown || FGHooks::BeamNGShutdownRequested())
+     {
+         // LOG_TRACK("State::Instance().isShuttingDown");
+         return false;
+@@ -891,6 +893,33 @@ bool Hudfix_Dx12::CheckForHudless(ID3D12GraphicsCommandList* cmdList, ResourceIn
+ 
+         LOG_DEBUG("Calling FG with hudless");
+ 
++        {
++            static UINT64 lastLoggedWidth = 0;
++            static UINT lastLoggedHeight = 0;
++            static DXGI_FORMAT lastLoggedFormat = DXGI_FORMAT_UNKNOWN;
++            static UINT lastLoggedCaptureInfo = 0;
++            static bool lastLoggedScBuffer = false;
++            static INT64 lastLoggedCounter = -1;
++            const bool isSwapchainBuffer =
++                std::find(s.scBuffers.begin(), s.scBuffers.end(), resource->buffer) != s.scBuffers.end();
++            if (lastLoggedWidth != resource->width || lastLoggedHeight != resource->height ||
++                lastLoggedFormat != resource->format || lastLoggedCaptureInfo != resource->captureInfo ||
++                lastLoggedScBuffer != isSwapchainBuffer || lastLoggedCounter != _captureCounter[fIndex])
++            {
++                lastLoggedWidth = resource->width;
++                lastLoggedHeight = resource->height;
++                lastLoggedFormat = resource->format;
++                lastLoggedCaptureInfo = resource->captureInfo;
++                lastLoggedScBuffer = isSwapchainBuffer;
++                lastLoggedCounter = _captureCounter[fIndex];
++                const auto src = resource->captureInfo & 0xFF;
++                const auto disp = resource->captureInfo & 0xFF00;
++                LOG_INFO("Hudfix_Dx12 captured HUDless candidate: {:X} ({}->{}), {}x{}, fmt={}, scBuffer={}, counter={}",
++                         (size_t) resource->buffer, GetSourceString(src), GetDispatchString(disp), resource->width,
++                         resource->height, (UINT) resource->format, isSwapchainBuffer, _captureCounter[fIndex]);
++            }
++        }
++
+         // This will prevent resource tracker to check these operations
+         // Will reset after FG dispatch
+         _skipHudlessChecks.store(true, std::memory_order_release);
+diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+index 7be9ef7..7f4a981 100644
+--- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+@@ -5,6 +5,7 @@
+ #include <Config.h>
+ #include <State.h>
+ #include <Util.h>
++#include <hooks/FG_Hooks.h>
+ 
+ #include <menu/menu_overlay_dx.h>
+ 
+@@ -214,7 +215,7 @@ bool ResTrack_Dx12::TrackResourceRelease(ID3D12Resource* resource)
+ 
+ bool ResTrack_Dx12::CheckResource(ID3D12Resource* resource, ResourceInfo* outInfo)
+ {
+-    if (State::Instance().isShuttingDown)
++    if (State::Instance().isShuttingDown || FGHooks::BeamNGShutdownRequested())
+         return false;
+ 
+     auto resDesc = resource->GetDesc();
+@@ -520,7 +521,8 @@ static bool IsDescriptorEnabled(ResourceType type)
+ 
+ bool ResTrack_Dx12::IsHudFixActive()
+ {
+-    if (!Config::Instance()->IsFGEnabled() || !Config::Instance()->FGHUDFix.value_or_default())
++    if (!Config::Instance()->IsFGEnabled() || !Config::Instance()->FGHUDFix.value_or_default() ||
++        State::Instance().isShuttingDown || FGHooks::BeamNGShutdownRequested())
+     {
+         LOG_TRACK("!Config::Instance()->IsFGEnabled() || !Config::Instance()->FGHUDFix.value_or_default()");
+         return false;

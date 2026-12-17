@@ -1,0 +1,8 @@
+/dist/
+/state/
+/.build-cache/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
