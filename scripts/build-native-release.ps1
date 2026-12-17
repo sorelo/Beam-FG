@@ -28,6 +28,7 @@ $script:PatchPaths = @(
     Join-Path $script:RendererRoot 'beamng-041.patch'
     Join-Path $script:RendererRoot 'dlssg-hud-detection.patch'
     Join-Path $script:RendererRoot 'vram-leak-fixes.patch'
+    Join-Path $script:RendererRoot 'beamng-dx12-renderpass-hudfix.patch'
 )
 $script:ResourceTemplatePath = Join-Path $script:RendererRoot 'FrameGenNG.rc'
 

@@ -17,6 +17,7 @@ The renderer changes are split into focused patches applied after the upstream p
 - `vulkan-shutdown-boundary.patch` releases FidelityFX and Vulkan upscaler contexts at the first safe shutdown boundary, even when BeamNG stops presenting before destroying its swapchain.
 - `dlssg-hud-detection.patch` enables HUDless buffer detection for DLSS-G, aligns HUD tracking reset/cleanup with swapchain resizes and BeamNG exit, and avoids false-positive pre-tonemap upscaler captures.
 - `vram-leak-fixes.patch` fixes swapchain release refcount leaks, frees Streamline DLSS-G resources across context/swapchain teardown and resizes, drives `DeferredRelease::Process()` during FG presents, refreshes swapchain metadata/buffers on resize, and drops unused COM refcounts and mip allocations.
+- `beamng-dx12-renderpass-hudfix.patch` adds zero-copy DLSS-G `ResourceBarrier` (`UAV -> SRV`) HUDless tagging right after compute tonemapping, bypasses unused descriptor-heap/draw/dispatch tracking on DLSS-G, and guards `Hudfix_Dx12` against `_checkMutex` re-entrancy.
 
 Together, these patches provide:
 

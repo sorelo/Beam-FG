@@ -1,0 +1,447 @@
+diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.h b/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
+index eb4b37a..63f1d6f 100644
+--- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
++++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
+@@ -137,6 +137,8 @@ class Hudfix_Dx12
+                                 bool ignoreBlocked = false);
+ 
+     static bool CheckResource(ResourceInfo* resource);
++    static bool IsFormatCompatible(DXGI_FORMAT sc, DXGI_FORMAT hudless);
++    static void MarkHudlessCaptured();
+ 
+     static void RemoveResourceFromTracking(ID3D12Resource* resource);
+ 
+diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+index e20c6ff..12d216c 100644
+--- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+@@ -95,6 +95,18 @@ inline static bool CompareResourceFormats(DXGI_FORMAT sc, DXGI_FORMAT hudless)
+     return scGroup >= 0 && scGroup == hudlessGroup;
+ }
+ 
++bool Hudfix_Dx12::IsFormatCompatible(DXGI_FORMAT sc, DXGI_FORMAT hudless)
++{
++    return CompareResourceFormats(sc, hudless);
++}
++
++void Hudfix_Dx12::MarkHudlessCaptured()
++{
++    const auto upscaleCounter = _upscaleCounter.load(std::memory_order_acquire);
++    _fgCounter.store(upscaleCounter, std::memory_order_release);
++    _skipHudlessChecks.store(true, std::memory_order_release);
++}
++
+ void Hudfix_Dx12::RemoveCaptureBuffer(ID3D12Resource** resource)
+ {
+     if (resource == nullptr || *resource == nullptr)
+@@ -484,6 +496,11 @@ UINT64 Hudfix_Dx12::ActivePresentFrame() { return _fgCounter.load(std::memory_or
+ 
+ bool Hudfix_Dx12::IsResourceCheckActive()
+ {
++    if (_checkMutexOwned)
++    {
++        return false;
++    }
++
+     if (_skipTracking.load(std::memory_order_acquire))
+     {
+         // LOG_TRACK("_skipHudlessChecks");
+diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
+index 5ed84d6..f7e5814 100644
+--- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
++++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
+@@ -672,6 +672,8 @@ class ResTrack_Dx12
+                                      D3D12_CPU_DESCRIPTOR_HANDLE* pRenderTargetDescriptors,
+                                      BOOL RTsSingleHandleToDescriptorRange,
+                                      D3D12_CPU_DESCRIPTOR_HANDLE* pDepthStencilDescriptor);
++    static void hkResourceBarrier(ID3D12GraphicsCommandList* This, UINT NumBarriers,
++                                  const D3D12_RESOURCE_BARRIER* pBarriers);
+     static void hkSetComputeRootDescriptorTable(ID3D12GraphicsCommandList* This, UINT RootParameterIndex,
+                                                 D3D12_GPU_DESCRIPTOR_HANDLE BaseDescriptor);
+     static HRESULT hkReset(ID3D12GraphicsCommandList* This, ID3D12CommandAllocator* pAllocator,
+diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+index 7f4a981..34060f4 100644
+--- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+@@ -86,6 +86,8 @@ typedef void(STDMETHODCALLTYPE* PFN_Dispatch)(ID3D12GraphicsCommandList* This, U
+ typedef HRESULT(STDMETHODCALLTYPE* PFN_Reset)(ID3D12GraphicsCommandList* This, ID3D12CommandAllocator* pAllocator,
+                                               ID3D12PipelineState* pInitialState);
+ typedef void(STDMETHODCALLTYPE* PFN_ClearState)(ID3D12GraphicsCommandList* This, ID3D12PipelineState* pPipelineState);
++typedef void(STDMETHODCALLTYPE* PFN_ResourceBarrier)(ID3D12GraphicsCommandList* This, UINT NumBarriers,
++                                                   const D3D12_RESOURCE_BARRIER* pBarriers);
+ 
+ // Original method calls for device
+ static PFN_CreateRenderTargetView o_CreateRenderTargetView = nullptr;
+@@ -110,6 +112,19 @@ static PFN_ClearState o_ClearState = nullptr;
+ static PFN_OMSetRenderTargets o_OMSetRenderTargets = nullptr;
+ static PFN_SetGraphicsRootDescriptorTable o_SetGraphicsRootDescriptorTable = nullptr;
+ static PFN_SetComputeRootDescriptorTable o_SetComputeRootDescriptorTable = nullptr;
++static PFN_ResourceBarrier o_ResourceBarrier = nullptr;
++
++namespace
++{
++thread_local bool g_inResTrackBarrierCapture = false;
++
++struct ScopedResTrackBarrierCapture
++{
++    bool previous = false;
++    ScopedResTrackBarrierCapture() : previous(g_inResTrackBarrierCapture) { g_inResTrackBarrierCapture = true; }
++    ~ScopedResTrackBarrierCapture() { g_inResTrackBarrierCapture = previous; }
++};
++} // namespace
+ 
+ static std::mutex _hudlessTrackMutex;
+ static ankerl::unordered_dense::map<ID3D12GraphicsCommandList*,
+@@ -587,6 +602,9 @@ void ResTrack_Dx12::hkCreateRenderTargetView(ID3D12Device* This, ID3D12Resource*
+ 
+     o_CreateRenderTargetView(This, pResource, pDesc, DestDescriptor);
+ 
++    if (State::Instance().activeFgOutput == FGOutput::DLSSG)
++        return;
++
+     ResourceInfo resInfo {};
+     if (pResource == nullptr || !CheckResource(pResource, &resInfo))
+     {
+@@ -634,6 +652,9 @@ void ResTrack_Dx12::hkCreateShaderResourceView(ID3D12Device* This, ID3D12Resourc
+ 
+     o_CreateShaderResourceView(This, pResource, pDesc, DestDescriptor);
+ 
++    if (State::Instance().activeFgOutput == FGOutput::DLSSG)
++        return;
++
+     ResourceInfo resInfo {};
+     if (pResource == nullptr || !CheckResource(pResource, &resInfo))
+     {
+@@ -681,6 +702,9 @@ void ResTrack_Dx12::hkCreateUnorderedAccessView(ID3D12Device* This, ID3D12Resour
+ 
+     o_CreateUnorderedAccessView(This, pResource, pCounterResource, pDesc, DestDescriptor);
+ 
++    if (State::Instance().activeFgOutput == FGOutput::DLSSG)
++        return;
++
+     ResourceInfo resInfo {};
+     if (pResource == nullptr || !CheckResource(pResource, &resInfo))
+     {
+@@ -1970,6 +1994,119 @@ void ResTrack_Dx12::hkOMSetRenderTargets(ID3D12GraphicsCommandList* This, UINT N
+                          pDepthStencilDescriptor);
+ }
+ 
++void ResTrack_Dx12::hkResourceBarrier(ID3D12GraphicsCommandList* This, UINT NumBarriers,
++                                      const D3D12_RESOURCE_BARRIER* pBarriers)
++{
++    o_ResourceBarrier(This, NumBarriers, pBarriers);
++
++    if (g_inResTrackBarrierCapture || NumBarriers == 0 || pBarriers == nullptr || Hudfix_Dx12::SkipHudlessChecks() ||
++        !IsHudFixActive() || This == MenuOverlayDx::MenuCommandList())
++    {
++        return;
++    }
++
++    auto& state = State::Instance();
++    const auto& scDesc = state.currentSwapchainDesc.BufferDesc;
++    auto* fg = state.currentFG;
++    if (scDesc.Width == 0 || scDesc.Height == 0 || fg == nullptr)
++        return;
++
++    const bool extendedHudfix = Config::Instance()->FGHUDFixExtended.value_or_default();
++    const bool dlssgOutput = (state.activeFgOutput == FGOutput::DLSSG);
++    constexpr auto unsupportedFlags =
++        D3D12_RESOURCE_FLAG_RAYTRACING_ACCELERATION_STRUCTURE | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL |
++        D3D12_RESOURCE_FLAG_VIDEO_DECODE_REFERENCE_ONLY | D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE |
++        D3D12_RESOURCE_FLAG_VIDEO_ENCODE_REFERENCE_ONLY;
++
++    for (UINT i = 0; i < NumBarriers; ++i)
++    {
++        const auto& barrier = pBarriers[i];
++        if (barrier.Type != D3D12_RESOURCE_BARRIER_TYPE_TRANSITION)
++            continue;
++        if ((barrier.Flags & (D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY | D3D12_RESOURCE_BARRIER_FLAG_END_ONLY)) != 0)
++            continue;
++        if (barrier.Transition.StateBefore != D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
++            continue;
++
++        const auto after = barrier.Transition.StateAfter;
++        if (after == D3D12_RESOURCE_STATE_PRESENT ||
++            (after & (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
++                      D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)) == 0)
++            continue;
++
++        auto* res = barrier.Transition.pResource;
++        if (res == nullptr)
++            continue;
++        if (barrier.Transition.Subresource != D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES &&
++            barrier.Transition.Subresource != 0)
++            continue;
++
++        const auto resDesc = res->GetDesc();
++        if (resDesc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
++            resDesc.Width != scDesc.Width || resDesc.Height != scDesc.Height ||
++            resDesc.DepthOrArraySize != 1 || resDesc.SampleDesc.Count != 1 ||
++            (resDesc.Flags & unsupportedFlags) != 0)
++            continue;
++
++        const bool formatCompatible = Hudfix_Dx12::IsFormatCompatible(scDesc.Format, resDesc.Format);
++        if (!formatCompatible && !extendedHudfix)
++            continue;
++
++        if (This->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT)
++            break;
++
++        if (formatCompatible && dlssgOutput)
++        {
++            Dx12Resource setResource {};
++            setResource.type = FG_ResourceType::HudlessColor;
++            setResource.cmdList = This;
++            setResource.resource = res;
++            setResource.left = 0;
++            setResource.top = 0;
++            setResource.width = resDesc.Width;
++            setResource.height = resDesc.Height;
++            setResource.state = after;
++            setResource.validity = FG_ResourceValidity::UntilPresent;
++            setResource.frameIndex = fg->GetIndexWillBeDispatched();
++
++            if (fg->SetResource(&setResource))
++            {
++                Hudfix_Dx12::MarkHudlessCaptured();
++
++                static UINT64 lastW = 0;
++                static UINT lastH = 0;
++                static DXGI_FORMAT lastFmt = DXGI_FORMAT_UNKNOWN;
++                static D3D12_RESOURCE_STATES lastState = D3D12_RESOURCE_STATE_COMMON;
++                if (lastW != resDesc.Width || lastH != resDesc.Height || lastFmt != resDesc.Format || lastState != after)
++                {
++                    lastW = resDesc.Width;
++                    lastH = resDesc.Height;
++                    lastFmt = resDesc.Format;
++                    lastState = after;
++                    LOG_INFO("Zero-copy DLSS-G HUDless captured via ResourceBarrier: {:X} {}x{} fmt={} state={:#x}",
++                             (size_t) res, resDesc.Width, resDesc.Height, (UINT) resDesc.Format, (UINT) after);
++                }
++                break;
++            }
++            continue;
++        }
++
++        ResourceInfo candidate {};
++        candidate.buffer = res;
++        candidate.width = resDesc.Width;
++        candidate.height = resDesc.Height;
++        candidate.format = resDesc.Format;
++        candidate.flags = resDesc.Flags;
++        candidate.type = UAV;
++        candidate.state = after;
++        candidate.captureInfo = CaptureInfo::CreateUAV | CaptureInfo::Dispatch;
++
++        ScopedResTrackBarrierCapture captureScope;
++        if (Hudfix_Dx12::CheckForHudless(This, &candidate, after))
++            break;
++    }
++}
++
+ #pragma endregion
+ 
+ #pragma region Compute paramter hooks
+@@ -2466,8 +2603,8 @@ void ResTrack_Dx12::hkDispatch(ID3D12GraphicsCommandList* This, UINT ThreadGroup
+ 
+ void ResTrack_Dx12::HookCommandList(ID3D12Device* InDevice)
+ {
+-
+-    if (o_OMSetRenderTargets != nullptr)
++    const bool dlssgOnly = (State::Instance().activeFgOutput == FGOutput::DLSSG);
++    if (o_OMSetRenderTargets != nullptr || (dlssgOnly && o_ResourceBarrier != nullptr))
+         return;
+ 
+     ID3D12GraphicsCommandList* commandList = nullptr;
+@@ -2484,27 +2621,32 @@ void ResTrack_Dx12::HookCommandList(ID3D12Device* InDevice)
+ 
+             // Get the vtable pointer
+             PVOID* pVTable = *(PVOID**) realCL;
+-            const bool persistentBindings = Config::Instance()->FGHudfixPersistentBindings.value_or_default();
++            const bool persistentBindings = Config::Instance()->FGHudfixPersistentBindings.value_or_default() && !dlssgOnly;
+ 
+-            // Persistent command-list binding invalidation
+-            if (persistentBindings)
++            if (!dlssgOnly)
+             {
+-                o_Reset = (PFN_Reset) pVTable[10];
+-                o_ClearState = (PFN_ClearState) pVTable[11];
+-            }
++                // Persistent command-list binding invalidation
++                if (persistentBindings)
++                {
++                    o_Reset = (PFN_Reset) pVTable[10];
++                    o_ClearState = (PFN_ClearState) pVTable[11];
++                }
+ 
+-            // hudless shader
+-            o_OMSetRenderTargets = (PFN_OMSetRenderTargets) pVTable[46];
+-            o_SetGraphicsRootDescriptorTable = (PFN_SetGraphicsRootDescriptorTable) pVTable[32];
++                // hudless shader
++                o_OMSetRenderTargets = (PFN_OMSetRenderTargets) pVTable[46];
++                o_SetGraphicsRootDescriptorTable = (PFN_SetGraphicsRootDescriptorTable) pVTable[32];
+ 
+-            o_DrawInstanced = (PFN_DrawInstanced) pVTable[12];
+-            o_DrawIndexedInstanced = (PFN_DrawIndexedInstanced) pVTable[13];
+-            o_Dispatch = (PFN_Dispatch) pVTable[14];
++                o_DrawInstanced = (PFN_DrawInstanced) pVTable[12];
++                o_DrawIndexedInstanced = (PFN_DrawIndexedInstanced) pVTable[13];
++                o_Dispatch = (PFN_Dispatch) pVTable[14];
+ 
+-            // hudless compute
+-            o_SetComputeRootDescriptorTable = (PFN_SetComputeRootDescriptorTable) pVTable[31];
++                // hudless compute
++                o_SetComputeRootDescriptorTable = (PFN_SetComputeRootDescriptorTable) pVTable[31];
++            }
+ 
+-            if (o_OMSetRenderTargets != nullptr)
++            o_ResourceBarrier = (PFN_ResourceBarrier) pVTable[26];
++
++            if (o_ResourceBarrier != nullptr || o_OMSetRenderTargets != nullptr)
+             {
+                 DetourTransactionBegin();
+                 DetourUpdateThread(GetCurrentThread());
+@@ -2534,6 +2676,9 @@ void ResTrack_Dx12::HookCommandList(ID3D12Device* InDevice)
+ 
+                     if (o_Dispatch != nullptr)
+                         DetourAttach(&(PVOID&) o_Dispatch, hkDispatch);
++
++                    if (o_ResourceBarrier != nullptr)
++                        DetourAttach(&(PVOID&) o_ResourceBarrier, hkResourceBarrier);
+                 }
+ 
+                 auto detourResult = DetourTransactionCommit();
+@@ -2549,10 +2694,13 @@ void ResTrack_Dx12::HookCommandList(ID3D12Device* InDevice)
+                     o_DrawIndexedInstanced = nullptr;
+                     o_Dispatch = nullptr;
+                     o_SetComputeRootDescriptorTable = nullptr;
++                    o_ResourceBarrier = nullptr;
+                 }
+                 else if (State::Instance().activeFgInput == FGInput::Upscaler)
+                 {
+                     _bindingTrackingEnabled.store(persistentBindings, std::memory_order_release);
++                    LOG_INFO("ResTrack_Dx12 hooked CommandList (dlssgZeroCopy={}, ResourceBarrier={})",
++                             dlssgOnly, o_ResourceBarrier != nullptr);
+                 }
+             }
+ 
+@@ -2567,44 +2715,49 @@ void ResTrack_Dx12::HookCommandList(ID3D12Device* InDevice)
+ 
+ void ResTrack_Dx12::HookDevice(ID3D12Device* device)
+ {
+-    if (o_CreateDescriptorHeap != nullptr || State::Instance().activeFgInput == FGInput::NvngxFG)
++    const bool dlssgOnly = (State::Instance().activeFgOutput == FGOutput::DLSSG);
++    if (o_CreateRenderTargetView != nullptr || (!dlssgOnly && o_CreateDescriptorHeap != nullptr) ||
++        State::Instance().activeFgInput == FGInput::NvngxFG)
+         return;
+ 
+     if (device == nullptr)
+         return;
+ 
+-    bool initializeTracking = false;
++    if (!dlssgOnly)
+     {
+-        std::unique_lock lock(_heapRegistryMutex);
+-        if (fgHeaps.capacity() < 65536)
++        bool initializeTracking = false;
+         {
+-            fgHeaps.reserve(65536);
+-            initializeTracking = true;
++            std::unique_lock lock(_heapRegistryMutex);
++            if (fgHeaps.capacity() < 65536)
++            {
++                fgHeaps.reserve(65536);
++                initializeTracking = true;
++            }
+         }
+-    }
+-
+-    if (initializeTracking)
+-    {
+-        _useShards = Config::Instance()->FGUseShards.value_or_default();
+ 
++        if (initializeTracking)
+         {
+-            std::scoped_lock lock(_trackedResourcesMutex);
+-            _trackedResources.reserve(1024);
+-        }
++            _useShards = Config::Instance()->FGUseShards.value_or_default();
+ 
+-        if (Config::Instance()->FGHudfixPersistentBindings.value_or_default())
+-        {
+-            if (!_useShards)
+             {
+-                std::lock_guard<std::mutex> lock(_bindingStateMutex);
+-                _bindingStates.reserve(256);
++                std::scoped_lock lock(_trackedResourcesMutex);
++                _trackedResources.reserve(1024);
+             }
+-            else
++
++            if (Config::Instance()->FGHudfixPersistentBindings.value_or_default())
+             {
+-                for (auto& shard : _bindingShards)
++                if (!_useShards)
+                 {
+-                    std::lock_guard<BindingStateMutex> lock(shard.mutex);
+-                    shard.map.reserve(32);
++                    std::lock_guard<std::mutex> lock(_bindingStateMutex);
++                    _bindingStates.reserve(256);
++                }
++                else
++                {
++                    for (auto& shard : _bindingShards)
++                    {
++                        std::lock_guard<BindingStateMutex> lock(shard.mutex);
++                        shard.map.reserve(32);
++                    }
+                 }
+             }
+         }
+@@ -2620,20 +2773,23 @@ void ResTrack_Dx12::HookDevice(ID3D12Device* device)
+     PVOID* pVTable = *(PVOID**) realDevice;
+ 
+     // Hudfix
+-    o_CreateDescriptorHeap = (PFN_CreateDescriptorHeap) pVTable[14];
++    if (!dlssgOnly)
++    {
++        o_CreateDescriptorHeap = (PFN_CreateDescriptorHeap) pVTable[14];
++        o_CreateSampler = (PFN_CreateSampler) pVTable[22];
++        o_CopyDescriptors = (PFN_CopyDescriptors) pVTable[23];
++        o_CopyDescriptorsSimple = (PFN_CopyDescriptorsSimple) pVTable[24];
++    }
+     o_CreateShaderResourceView = (PFN_CreateShaderResourceView) pVTable[18];
+     o_CreateUnorderedAccessView = (PFN_CreateUnorderedAccessView) pVTable[19];
+     o_CreateRenderTargetView = (PFN_CreateRenderTargetView) pVTable[20];
+-    o_CreateSampler = (PFN_CreateSampler) pVTable[22];
+-    o_CopyDescriptors = (PFN_CopyDescriptors) pVTable[23];
+-    o_CopyDescriptorsSimple = (PFN_CopyDescriptorsSimple) pVTable[24];
+ 
+     // o_CreateDepthStencilView = (PFN_CreateDepthStencilView) pVTable[21];
+     // o_CreateConstantBufferView = (PFN_CreateConstantBufferView) pVTable[17];
+ 
+     // Apply the detour
+ 
+-    if (o_CreateDescriptorHeap != nullptr)
++    if (o_CreateRenderTargetView != nullptr || (!dlssgOnly && o_CreateDescriptorHeap != nullptr))
+     {
+         DetourTransactionBegin();
+         DetourUpdateThread(GetCurrentThread());
+@@ -2721,6 +2877,9 @@ void ResTrack_Dx12::ReleaseDeviceHooks()
+     if (o_Dispatch != nullptr)
+         DetourDetach(&(PVOID&) o_Dispatch, hkDispatch);
+ 
++    if (o_ResourceBarrier != nullptr)
++        DetourDetach(&(PVOID&) o_ResourceBarrier, hkResourceBarrier);
++
+     auto detourResult = DetourTransactionCommit();
+     if (detourResult != NO_ERROR)
+     {
+@@ -2745,6 +2904,7 @@ void ResTrack_Dx12::ReleaseDeviceHooks()
+         o_DrawIndexedInstanced = nullptr;
+         o_DrawInstanced = nullptr;
+         o_Dispatch = nullptr;
++        o_ResourceBarrier = nullptr;
+ 
+         _bindingTrackingEnabled.store(false, std::memory_order_release);
+         ClearBindingStates();
