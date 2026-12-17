@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/framegen/ffx/FsrCapture_Dx12.h b/FrameGenNGEngine/framegen/ffx/FsrCapture_Dx12.h
+diff --git a/BeamFGEngine/framegen/ffx/FsrCapture_Dx12.h b/BeamFGEngine/framegen/ffx/FsrCapture_Dx12.h
 new file mode 100644
 --- /dev/null
-+++ b/FrameGenNGEngine/framegen/ffx/FsrCapture_Dx12.h
++++ b/BeamFGEngine/framegen/ffx/FsrCapture_Dx12.h
 @@ -0,0 +1,320 @@
 +#pragma once
 +
@@ -115,7 +115,7 @@ new file mode 100644
 +        if (now >= _nextRequestCheck)
 +        {
 +            _nextRequestCheck = now + 250;
-+            static const auto request = Util::ExePath().parent_path() / L"FrameGenNG" / L"logs" / L"fsr-capture.request";
++            static const auto request = Util::ExePath().parent_path() / L"Beam-FG" / L"logs" / L"fsr-capture.request";
 +            if (DeleteFileW(request.c_str()))
 +            {
 +                _finished = false;
@@ -272,12 +272,12 @@ new file mode 100644
 +
 +    void Save()
 +    {
-+        const auto directory = Util::ExePath().parent_path() / L"FrameGenNG" / L"logs";
++        const auto directory = Util::ExePath().parent_path() / L"Beam-FG" / L"logs";
 +        std::filesystem::create_directories(directory);
 +        const auto path = directory / L"fsr-capture.bin";
 +        const auto temporary = directory / L"fsr-capture.partial";
 +        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-+        file << "FrameGenNG FSR DX12 capture 2\n";
++        file << "Beam-FG FSR DX12 capture 2\n";
 +        for (const auto& frame : _frames)
 +        {
 +            file << frame.metadata << '\n';
@@ -323,10 +323,10 @@ new file mode 100644
 +    bool _outputFenceQueued = false;
 +};
 +}
-diff --git a/FrameGenNGEngine/framegen/ffx/FsrDisocclusion.h b/FrameGenNGEngine/framegen/ffx/FsrDisocclusion.h
+diff --git a/BeamFGEngine/framegen/ffx/FsrDisocclusion.h b/BeamFGEngine/framegen/ffx/FsrDisocclusion.h
 new file mode 100644
 --- /dev/null
-+++ b/FrameGenNGEngine/framegen/ffx/FsrDisocclusion.h
++++ b/BeamFGEngine/framegen/ffx/FsrDisocclusion.h
 @@ -0,0 +1,435 @@
 +#pragma once
 +
@@ -763,9 +763,9 @@ new file mode 100644
 +    bool _typedDepthViews = false;
 +};
 +}
-diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
---- a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
-+++ b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
+diff --git a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
+--- a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
++++ b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
 @@ -12,8 +12,12 @@
 
  #include <magic_enum.hpp>
@@ -1018,9 +1018,9 @@ diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp b/FrameGenNGEngine/fra
      auto fIndex = GetIndexWillBeDispatched();
 
      if (Config::Instance()->FGDrawUIOverFG.value_or_default())
-diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.h b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.h
---- a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.h
-+++ b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.h
+diff --git a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.h b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.h
+--- a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.h
++++ b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.h
 @@ -8,6 +8,8 @@
  #include <shaders/reproject/Reproject_Dx12.h>
 
@@ -1061,9 +1061,9 @@ diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.h b/FrameGenNGEngine/frame
 
      ~FSRFG_Dx12();
 
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
---- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
 @@ -240,9 +240,6 @@
  {
      if (upscaler == "dlss")
@@ -1074,9 +1074,9 @@ diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hoo
 
      if (upscaler == "xess")
          return { FGInput::Upscaler, FGOutput::XeFG, 2 };
-diff --git a/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp b/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
---- a/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FfxApi_Dx12.cpp b/BeamFGEngine/inputs/FfxApi_Dx12.cpp
+--- a/BeamFGEngine/inputs/FfxApi_Dx12.cpp
++++ b/BeamFGEngine/inputs/FfxApi_Dx12.cpp
 @@ -77,6 +77,7 @@
      State::Instance().dynamicResolution = (initParams->flags & FFX_UPSCALE_ENABLE_DYNAMIC_RESOLUTION) != 0;
 
@@ -1094,9 +1094,9 @@ diff --git a/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp b/FrameGenNGEngine/inputs/F
      const auto dispatchResult = FfxApiProxy::D3D12_Dispatch(context, desc);
      UpscalerInputsDx12::UpscaleEnd(commandList, params, feature);
 
-diff --git a/FrameGenNGEngine/inputs/FfxApi_Vk.cpp b/FrameGenNGEngine/inputs/FfxApi_Vk.cpp
---- a/FrameGenNGEngine/inputs/FfxApi_Vk.cpp
-+++ b/FrameGenNGEngine/inputs/FfxApi_Vk.cpp
+diff --git a/BeamFGEngine/inputs/FfxApi_Vk.cpp b/BeamFGEngine/inputs/FfxApi_Vk.cpp
+--- a/BeamFGEngine/inputs/FfxApi_Vk.cpp
++++ b/BeamFGEngine/inputs/FfxApi_Vk.cpp
 @@ -253,6 +253,7 @@
      State::Instance().dynamicResolution = (initParams->flags & FFX_UPSCALE_ENABLE_DYNAMIC_RESOLUTION) != 0;
 
@@ -1105,9 +1105,9 @@ diff --git a/FrameGenNGEngine/inputs/FfxApi_Vk.cpp b/FrameGenNGEngine/inputs/Ffx
 
      params->Set(NVSDK_NGX_Parameter_Width, pExecParams->renderSize.width);
      params->Set(NVSDK_NGX_Parameter_Height, pExecParams->renderSize.height);
-diff --git a/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp b/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
---- a/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp b/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
+--- a/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
++++ b/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
 @@ -388,7 +388,7 @@
      }
 
@@ -1117,9 +1117,9 @@ diff --git a/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp b/FrameGenNGEngine/input
      const auto dispatchResult = _D3D12_Dispatch(context, desc);
      UpscalerInputsDx12::UpscaleEnd(commandList, params, feature);
 
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.cpp b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.cpp
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.cpp
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.cpp
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs.cpp b/BeamFGEngine/inputs/FG/Upscaler_Inputs.cpp
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs.cpp
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs.cpp
 @@ -4,6 +4,7 @@
  #include <State.h>
  #include <Config.h>
@@ -1158,9 +1158,9 @@ diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.cpp b/FrameGenNGEngine/i
  FG_Constants UpscalerInputs::GetFGConstants(IFeature* feature)
  {
      FG_Constants constants {};
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.h b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.h
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.h
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.h
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs.h b/BeamFGEngine/inputs/FG/Upscaler_Inputs.h
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs.h
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs.h
 @@ -17,4 +17,6 @@
  // Also updates State::lastFsrCameraNear/Far
  CameraValues GetCameraValues(const NVSDK_NGX_Parameter& parameters, IFeature* feature);
@@ -1168,9 +1168,9 @@ diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs.h b/FrameGenNGEngine/inp
 +void ApplyNativeFsrFrameMetadata(const NVSDK_NGX_Parameter& parameters, FG_Constants& constants,
 +                                 CameraValues& camera, double& frameTimeDelta);
  } // namespace UpscalerInputs
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
 @@ -5,10 +5,29 @@
  #include <resource_tracking/ResTrack_dx12.h>
  #include "shaders/depth_scale/DS_Dx12.h"
@@ -1279,9 +1279,9 @@ diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/FrameGenNGEng
                  setResource.validity = FG_ResourceValidity::ValidNow;
 
                  fg->SetResource(&setResource);
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.h b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.h b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.h
 @@ -2,6 +2,8 @@
  #include "SysUtils.h"
  #include <NVNGX_Parameter.h>
@@ -1300,9 +1300,9 @@ diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.h b/FrameGenNGEngin
      static void UpscaleEnd(ID3D12GraphicsCommandList* InCmdList, NVSDK_NGX_Parameter* InParameters,
                             IFeature_Dx12* feature);
  };
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp
 @@ -47,6 +47,9 @@
          return;
 
@@ -1325,9 +1325,9 @@ diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Vk.cpp b/FrameGenNGEngin
      fg->SetMVScale(mvScaleX, mvScaleY);
      fg->SetJitter(jitterX, jitterY);
      fg->SetReset(reset);
-diff --git a/FrameGenNGEngine/OptiTypes.h b/FrameGenNGEngine/OptiTypes.h
---- a/FrameGenNGEngine/OptiTypes.h
-+++ b/FrameGenNGEngine/OptiTypes.h
+diff --git a/BeamFGEngine/OptiTypes.h b/BeamFGEngine/OptiTypes.h
+--- a/BeamFGEngine/OptiTypes.h
++++ b/BeamFGEngine/OptiTypes.h
 @@ -26,6 +26,7 @@
  inline constexpr CString FSR_CameraFovVertical = "FSR.cameraFovAngleVertical";
  inline constexpr CString FSR_FrameTimeDelta = "FSR.frameTimeDelta";
@@ -1336,9 +1336,9 @@ diff --git a/FrameGenNGEngine/OptiTypes.h b/FrameGenNGEngine/OptiTypes.h
  inline constexpr CString FSR_TransparencyAndComp = "FSR.transparencyAndComposition";
  inline constexpr CString FSR_Reactive = "FSR.reactive";
 
-diff --git a/FrameGenNGEngine/hooks/Dxgi_Hooks.cpp b/FrameGenNGEngine/hooks/Dxgi_Hooks.cpp
---- a/FrameGenNGEngine/hooks/Dxgi_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/Dxgi_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/Dxgi_Hooks.cpp b/BeamFGEngine/hooks/Dxgi_Hooks.cpp
+--- a/BeamFGEngine/hooks/Dxgi_Hooks.cpp
++++ b/BeamFGEngine/hooks/Dxgi_Hooks.cpp
 @@ -2,6 +2,7 @@
  #include "Dxgi_Hooks.h"
 

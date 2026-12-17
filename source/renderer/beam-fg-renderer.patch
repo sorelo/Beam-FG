@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/Config.cpp b/FrameGenNGEngine/Config.cpp
+diff --git a/BeamFGEngine/Config.cpp b/BeamFGEngine/Config.cpp
 index c578bf4..0a4b677 100644
---- a/FrameGenNGEngine/Config.cpp
-+++ b/FrameGenNGEngine/Config.cpp
+--- a/BeamFGEngine/Config.cpp
++++ b/BeamFGEngine/Config.cpp
 @@ -801,8 +801,8 @@ bool Config::Reload(std::filesystem::path iniPath)
              FfxVkPath.set_from_config(readWString("Libraries", "FfxVkPath"));
 
@@ -13,10 +13,10 @@ index c578bf4..0a4b677 100644
              XeSSDx11Library.set_from_config(readWString("Libraries", "XeSSDx11Path"));
          }
 
-diff --git a/FrameGenNGEngine/DllNames.h b/FrameGenNGEngine/DllNames.h
+diff --git a/BeamFGEngine/DllNames.h b/BeamFGEngine/DllNames.h
 index 10afca4..da9bfb3 100644
---- a/FrameGenNGEngine/DllNames.h
-+++ b/FrameGenNGEngine/DllNames.h
+--- a/BeamFGEngine/DllNames.h
++++ b/BeamFGEngine/DllNames.h
 @@ -57,8 +57,6 @@ DEFINE_NAME_VECTORS(overlay, "eosovh-win32-shipping",
 
  DEFINE_NAME_VECTORS(blockOverlay, "eosovh-win32-shipping",
@@ -26,10 +26,10 @@ index 10afca4..da9bfb3 100644
                                    "owclient",
                                    "galaxy",
                                    "galaxy64",
-diff --git a/FrameGenNGEngine/FrameGenNGEngine.vcxproj b/FrameGenNGEngine/FrameGenNGEngine.vcxproj
+diff --git a/BeamFGEngine/BeamFGEngine.vcxproj b/BeamFGEngine/BeamFGEngine.vcxproj
 index d171868..6caf246 100644
---- a/FrameGenNGEngine/FrameGenNGEngine.vcxproj
-+++ b/FrameGenNGEngine/FrameGenNGEngine.vcxproj
+--- a/BeamFGEngine/BeamFGEngine.vcxproj
++++ b/BeamFGEngine/BeamFGEngine.vcxproj
 @@ -109,12 +109,13 @@
    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
      <ClCompile>
@@ -45,10 +45,10 @@ index d171868..6caf246 100644
        <LanguageStandard>stdcpplatest</LanguageStandard>
        <PrecompiledHeader>Use</PrecompiledHeader>
        <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-diff --git a/FrameGenNGEngine/State.h b/FrameGenNGEngine/State.h
+diff --git a/BeamFGEngine/State.h b/BeamFGEngine/State.h
 index 7ff5af6..647ed7f 100644
---- a/FrameGenNGEngine/State.h
-+++ b/FrameGenNGEngine/State.h
+--- a/BeamFGEngine/State.h
++++ b/BeamFGEngine/State.h
 @@ -9,6 +9,7 @@
  #include <inputs/FG/Streamline_Inputs_Sl1_Dx12.h>
 
@@ -66,10 +66,10 @@ index 7ff5af6..647ed7f 100644
 
      std::optional<ApiUpscalerInput> setInputApiName;
      ApiUpscalerInput currentInputApiName;
-diff --git a/FrameGenNGEngine/dllmain.cpp b/FrameGenNGEngine/dllmain.cpp
+diff --git a/BeamFGEngine/dllmain.cpp b/BeamFGEngine/dllmain.cpp
 index c738e4e..82e69ef 100644
---- a/FrameGenNGEngine/dllmain.cpp
-+++ b/FrameGenNGEngine/dllmain.cpp
+--- a/BeamFGEngine/dllmain.cpp
++++ b/BeamFGEngine/dllmain.cpp
 @@ -32,6 +32,7 @@
  #include <hooks/Dxgi_Hooks.h>
  #include <hooks/D3D11_Hooks.h>
@@ -122,10 +122,10 @@ index c738e4e..82e69ef 100644
          }
 
          spdlog::info("");
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 index 5d419c6..0d0dfbf 100644
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 @@ -2,6 +2,8 @@
 
  #include "DLSSG_Dx12.h"
@@ -196,10 +196,10 @@ index 5d419c6..0d0dfbf 100644
      QueryState();
 
      _gameCommandQueue = cmdQueue;
-diff --git a/FrameGenNGEngine/hooks/D3D12_Hooks.cpp b/FrameGenNGEngine/hooks/D3D12_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/D3D12_Hooks.cpp b/BeamFGEngine/hooks/D3D12_Hooks.cpp
 index 31fe0f9..af4a557 100644
---- a/FrameGenNGEngine/hooks/D3D12_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/D3D12_Hooks.cpp
+--- a/BeamFGEngine/hooks/D3D12_Hooks.cpp
++++ b/BeamFGEngine/hooks/D3D12_Hooks.cpp
 @@ -15,6 +15,7 @@
  #include <proxies/Streamline_Proxy.h>
  #include <proxies/KernelBase_Proxy.h>
@@ -208,10 +208,10 @@ index 31fe0f9..af4a557 100644
 
  #include <detours/detours.h>
 
-diff --git a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+diff --git a/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp b/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
 index 620960d..98cd55e 100644
---- a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
-+++ b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+--- a/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
++++ b/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
 @@ -9,6 +9,7 @@
  #include <spoofing/Dxgi_Spoofing.h>
 
@@ -406,10 +406,10 @@ index 620960d..98cd55e 100644
      return result;
  }
 
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
 index 821cafa..0d37696 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
 @@ -1,5 +1,6 @@
  #include "pch.h"
  #include "FG_Hooks.h"
@@ -919,10 +919,10 @@ index 821cafa..0d37696 100644
      _lastPresentFlags = Flags;
 
      auto& state = State::Instance();
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.h b/FrameGenNGEngine/hooks/FG_Hooks.h
+diff --git a/BeamFGEngine/hooks/FG_Hooks.h b/BeamFGEngine/hooks/FG_Hooks.h
 index 6da5b76..d35db8f 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.h
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.h
+--- a/BeamFGEngine/hooks/FG_Hooks.h
++++ b/BeamFGEngine/hooks/FG_Hooks.h
 @@ -7,6 +7,10 @@
  class FGHooks
  {
@@ -985,10 +985,10 @@ index 6da5b76..d35db8f 100644
      VALIDATE_MEMBER_HOOK(hkResizeTarget, PFN_ResizeTarget)
      VALIDATE_MEMBER_HOOK(hkGetFrameLatencyWaitableObject, PFN_GetFrameLatencyWaitableObject)
      VALIDATE_MEMBER_HOOK(hkFGRelease, PFN_Release)
-diff --git a/FrameGenNGEngine/inputs/NVNGX_DLSS_Dx12.cpp b/FrameGenNGEngine/inputs/NVNGX_DLSS_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/NVNGX_DLSS_Dx12.cpp b/BeamFGEngine/inputs/NVNGX_DLSS_Dx12.cpp
 index 682ac48..8d9d346 100644
---- a/FrameGenNGEngine/inputs/NVNGX_DLSS_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/NVNGX_DLSS_Dx12.cpp
+--- a/BeamFGEngine/inputs/NVNGX_DLSS_Dx12.cpp
++++ b/BeamFGEngine/inputs/NVNGX_DLSS_Dx12.cpp
 @@ -17,6 +17,7 @@
  #include <imgui/ImGuiNotify.hpp>
 
@@ -1046,11 +1046,11 @@ index 682ac48..8d9d346 100644
      auto handleId = InHandle->Id;
 
      // Clean up framegen
-diff --git a/FrameGenNGEngine/misc/BeamNGHdrBridge.h b/FrameGenNGEngine/misc/BeamNGHdrBridge.h
+diff --git a/BeamFGEngine/misc/BeamNGHdrBridge.h b/BeamFGEngine/misc/BeamNGHdrBridge.h
 new file mode 100644
 index 0000000..5a41be9
 --- /dev/null
-+++ b/FrameGenNGEngine/misc/BeamNGHdrBridge.h
++++ b/BeamFGEngine/misc/BeamNGHdrBridge.h
 @@ -0,0 +1,216 @@
 +#pragma once
 +
@@ -1268,10 +1268,10 @@ index 0000000..5a41be9
 +    return requestedColorSpace;
 +}
 +}
-diff --git a/FrameGenNGEngine/misc/GameConfigs.cpp b/FrameGenNGEngine/misc/GameConfigs.cpp
+diff --git a/BeamFGEngine/misc/GameConfigs.cpp b/BeamFGEngine/misc/GameConfigs.cpp
 index db54720..af73169 100644
---- a/FrameGenNGEngine/misc/GameConfigs.cpp
-+++ b/FrameGenNGEngine/misc/GameConfigs.cpp
+--- a/BeamFGEngine/misc/GameConfigs.cpp
++++ b/BeamFGEngine/misc/GameConfigs.cpp
 @@ -140,7 +140,7 @@ const std::vector<GameConfig> gameConfigs = {
      // Spoofing not required for DLSS inputs for both Dx12 and Vk
      {
@@ -1281,10 +1281,10 @@ index db54720..af73169 100644
      },
 
      // Red Dead Redemption 2
-diff --git a/FrameGenNGEngine/proxies/Streamline_Proxy.h b/FrameGenNGEngine/proxies/Streamline_Proxy.h
+diff --git a/BeamFGEngine/proxies/Streamline_Proxy.h b/BeamFGEngine/proxies/Streamline_Proxy.h
 index 16a8353..66c08aa 100644
---- a/FrameGenNGEngine/proxies/Streamline_Proxy.h
-+++ b/FrameGenNGEngine/proxies/Streamline_Proxy.h
+--- a/BeamFGEngine/proxies/Streamline_Proxy.h
++++ b/BeamFGEngine/proxies/Streamline_Proxy.h
 @@ -426,24 +426,29 @@ class StreamlineProxy
          _isInitializing = false;
 
@@ -1294,7 +1294,7 @@ index 16a8353..66c08aa 100644
 +        if (dlssgSupport != sl::Result::eOk)
          {
 +            LOG_ERROR("DLSS Frame Generation is unavailable (slIsFeatureSupported result: {}). "
-+                      "FrameGenNG will not select an unbundled replacement.",
++                      "Beam-FG will not select an unbundled replacement.",
 +                      (int) dlssgSupport);
 +
              if (State::Instance().activeFgNvngx == FGNvngxReplacement::None)
@@ -1309,10 +1309,10 @@ index 16a8353..66c08aa 100644
 -
 -                std::exit(1);
 +                            L"NVIDIA DLSS Frame Generation could not be initialized.\n\n"
-+                            L"FrameGenNG did not select a fallback or change your configuration. "
++                            L"Beam-FG did not select a fallback or change your configuration. "
 +                            L"Check Hardware-accelerated GPU scheduling, the NVIDIA driver, and "
-+                            L"the FrameGenNG diagnostic logs.",
-+                            L"FrameGenNG - DLSS Frame Generation unavailable", MB_ICONWARNING | MB_OK);
++                            L"the Beam-FG diagnostic logs.",
++                            L"Beam-FG - DLSS Frame Generation unavailable", MB_ICONWARNING | MB_OK);
              }
              else
              {
@@ -1337,10 +1337,10 @@ index 16a8353..66c08aa 100644
          // A Vulkan game's D3D12 devices, like the ones for interop, don't get it back
          if (_isVulkanRequested)
          {
-diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+diff --git a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 index 240ccb5..7be9ef7 100644
---- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
-+++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+--- a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 @@ -1,5 +1,6 @@
  #include "pch.h"
  #include "ResTrack_dx12.h"
@@ -1405,10 +1405,10 @@ index 240ccb5..7be9ef7 100644
 
                  break;
              }
-diff --git a/FrameGenNGEngine/wrapped/wrapped_swapchain.cpp b/FrameGenNGEngine/wrapped/wrapped_swapchain.cpp
+diff --git a/BeamFGEngine/wrapped/wrapped_swapchain.cpp b/BeamFGEngine/wrapped/wrapped_swapchain.cpp
 index dc70036..47068b4 100644
---- a/FrameGenNGEngine/wrapped/wrapped_swapchain.cpp
-+++ b/FrameGenNGEngine/wrapped/wrapped_swapchain.cpp
+--- a/BeamFGEngine/wrapped/wrapped_swapchain.cpp
++++ b/BeamFGEngine/wrapped/wrapped_swapchain.cpp
 @@ -1,5 +1,6 @@
  #include "pch.h"
  #include "wrapped_swapchain.h"
@@ -1635,10 +1635,10 @@ index dc70036..47068b4 100644
      }
 
      State::Instance().scBuffers.clear();
-diff --git a/FrameGenNGEngine/wrapped/wrapped_swapchain.h b/FrameGenNGEngine/wrapped/wrapped_swapchain.h
+diff --git a/BeamFGEngine/wrapped/wrapped_swapchain.h b/BeamFGEngine/wrapped/wrapped_swapchain.h
 index dd2a9dd..9c113a9 100644
---- a/FrameGenNGEngine/wrapped/wrapped_swapchain.h
-+++ b/FrameGenNGEngine/wrapped/wrapped_swapchain.h
+--- a/BeamFGEngine/wrapped/wrapped_swapchain.h
++++ b/BeamFGEngine/wrapped/wrapped_swapchain.h
 @@ -14,7 +14,8 @@ using Microsoft::WRL::ComPtr;
  class DECLSPEC_UUID("3af622a3-82d0-49cd-994f-cce05122c222") WrappedIDXGISwapChain4 final : public IDXGISwapChain4
  {
@@ -1657,9 +1657,9 @@ index dd2a9dd..9c113a9 100644
 +    bool _ownsBeamNgHdrBridgeState = false;
 
      IUnknown* _device = nullptr;
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.h b/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.h
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.h
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.h
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Common.h b/BeamFGEngine/framegen/dlssg/DLSSG_Common.h
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Common.h
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Common.h
 @@ -8,7 +8,9 @@ class DLSSG_Common : public virtual IFGFeature
  {
    protected:
@@ -1671,9 +1671,9 @@ diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.h b/FrameGenNGEngine/f
 +
      // Max interpolation count and DMFG support, once the swapchain exists
      void QueryState();
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.cpp
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.cpp
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Common.cpp
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Common.cpp b/BeamFGEngine/framegen/dlssg/DLSSG_Common.cpp
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Common.cpp
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Common.cpp
 @@ -67,9 +67,11 @@ void DLSSG_Common::QueryState()
      if (StreamlineProxy::DLSSGGetState()(_viewport, dlssgState, &dlssgOptions) == sl::Result::eOk)
      {

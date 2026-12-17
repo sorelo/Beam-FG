@@ -2,13 +2,17 @@
 
 ## Black screen at startup
 
-Close the game with Alt+F4, open the manager, and select **Reinstall after game update**. Confirm that BeamNG starts in DirectX 12. Do not place a second `dxgi.dll` or `d3d12.dll` proxy next to FrameGenNG.
+Close the game with Alt+F4, open the manager, and select **Reinstall after game update**. Confirm that BeamNG starts in DirectX 12. Do not place a second `dxgi.dll` or `d3d12.dll` proxy next to Beam-FG.
 
 ## Incorrect, washed-out, or oversaturated colors
 
-FrameGenNG selects the presentation path automatically. DirectX 12 uses the HDR10 bridge only when Windows HDR and BeamNG HDR are both active; Vulkan always keeps BeamNG's native SDR/scRGB path. Do not manually change `ForceHDR`, `UseHDR10`, or `SkipColorSpace` in `Bin64\FrameGenNG.ini`.
+Beam-FG selects the presentation path automatically. DirectX 12 uses the HDR10 bridge only when Windows HDR and BeamNG HDR are both active; Vulkan always keeps BeamNG's native SDR/scRGB path. Do not manually change `ForceHDR`, `UseHDR10`, or `SkipColorSpace` in `Bin64\Beam-FG.ini`.
 
 Fully close and restart BeamNG after changing Windows HDR. If the image remains incorrect, select **Reinstall after game update** in the manager to restore the production configuration and rebuild BeamNG's disposable rendering shader cache. Export a diagnostic bundle if the problem continues.
+
+## High VRAM usage, memory leaks, or artifacting
+
+Make sure **Smooth Motion** is turned **Off** in the NVIDIA App for both Global Settings and the BeamNG.drive profile. Driver-level Smooth Motion conflicts with DX12 swapchain frame generation and causes severe VRAM growth and visual artifacts.
 
 ## Frame Generation does not activate
 
@@ -21,7 +25,7 @@ Fully close and restart BeamNG after changing Windows HDR. If the image remains 
 7. Temporarily disable other graphics injectors to rule out a proxy conflict.
 8. Run **Diagnostics** in the manager.
 
-The controls are intentionally unavailable with **FSR 3 (Custom)**. If the selected generation engine cannot initialize, FrameGenNG disables Frame Generation and lets BeamNG continue instead of selecting an unbundled fallback.
+The controls are intentionally unavailable with **FSR 3 (Custom)**. If the selected generation engine cannot initialize, Beam-FG disables Frame Generation and lets BeamNG continue instead of selecting an unbundled fallback.
 
 ## Exit error
 
@@ -29,17 +33,17 @@ Collect `temp\frame_generation_shutdown.log` and `beamng.log` from the BeamNG us
 
 ## Emergency restoration
 
-Close BeamNG, then run `Uninstall FrameGenNG.cmd`. Restoration uses the state and backups stored in the BeamNG user folder. A redundant state copy is used automatically if the primary state is missing or damaged. Files changed after installation are copied to a `recovery-before-uninstall-*` folder before restoration. An unknown file that replaced a FrameGenNG target inside the game folder is preserved instead of being deleted or overwritten.
+Close BeamNG, then run `Uninstall Beam-FG.cmd`. Restoration uses the state and backups stored in the BeamNG user folder. A redundant state copy is used automatically if the primary state is missing or damaged. Files changed after installation are copied to a `recovery-before-uninstall-*` folder before restoration. An unknown file that replaced a Beam-FG target inside the game folder is preserved instead of being deleted or overwritten. Any leftover files or UI entries from `Beam-FG` or earlier `FrameGenNG` installs are also cleaned up automatically.
 
 ## BeamNG was updated
 
-Before starting the game after an update, open the manager and select **Reinstall after game update**. FrameGenNG will preserve its settings, remove the old integration, and rebuild its user-folder overrides from the updated game files.
+Before starting the game after an update, open the manager and select **Reinstall after game update**. Beam-FG will preserve its settings, remove the old integration, and rebuild its user-folder overrides from the updated game files.
 
-If reinstallation reports that the updated files are incompatible, leave FrameGenNG uninstalled and wait for a compatible release. The manager deliberately leaves BeamNG without FrameGenNG instead of forcing the old integration.
+If reinstallation reports that the updated files are incompatible, leave Beam-FG uninstalled and wait for a compatible release. The manager deliberately leaves BeamNG without Beam-FG instead of forcing the old integration.
 
-## Return to an earlier FrameGenNG state
+## Return to an earlier Beam-FG state
 
-Open **FrameGenNG Manager → Restore Points**, select a compatible point, and choose **Restore selected**. The manager saves the current state before it changes anything. Use this when a mod update completed successfully but causes a problem specific to your setup. Use **Reinstall after game update** when BeamNG itself was updated.
+Open **Beam-FG Manager → Restore Points**, select a compatible point, and choose **Restore selected**. The manager saves the current state before it changes anything. Use this when a mod update completed successfully but causes a problem specific to your setup. Use **Reinstall after game update** when BeamNG itself was updated.
 
 Automatic restore points are limited to the five newest entries. Manual points remain until deleted and are limited to ten. A restore point created for a different BeamNG executable is intentionally blocked.
 
@@ -53,7 +57,7 @@ The manager needs access to `api.github.com` and `github.com` to check and downl
 
 ## An automatic update failed
 
-The updater restores the previous package and game integration when possible. Its result and log are stored under `FrameGenNG\updates` in the BeamNG user folder, and the pre-update state remains available through **Restore Points**. Temporary package rollback copies are removed after success and retained only when automatic rollback cannot complete. If BeamNG itself changed and the old mod version is no longer compatible, rollback leaves the game restored and reports the retained package backup.
+The updater restores the previous package and game integration when possible. Its result and log are stored under `Beam-FG\updates` in the BeamNG user folder, and the pre-update state remains available through **Restore Points**. Temporary package rollback copies are removed after success and retained only when automatic rollback cannot complete. If BeamNG itself changed and the old mod version is no longer compatible, rollback leaves the game restored and reports the retained package backup.
 
 ## Collect detailed diagnostics
 

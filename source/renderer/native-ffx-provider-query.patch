@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp b/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FfxApi_Dx12.cpp b/BeamFGEngine/inputs/FfxApi_Dx12.cpp
 index 40d692e..d0d1007 100644
---- a/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FfxApi_Dx12.cpp
+--- a/BeamFGEngine/inputs/FfxApi_Dx12.cpp
++++ b/BeamFGEngine/inputs/FfxApi_Dx12.cpp
 @@ -22,6 +22,21 @@ static std::unordered_map<ffxContext, std::unique_ptr<NVNGX_Parameters>> _nvPara
  static std::unordered_map<ffxContext, std::unique_ptr<NativeUpscalerInputDx12>> _contexts;
  static ID3D12Device* _d3d12Device = nullptr;

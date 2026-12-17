@@ -1,32 +1,32 @@
-function Get-FrameGenNGRestorePointRoot {
+function Get-BeamFGRestorePointRoot {
     param([Parameter(Mandatory)][string]$UserRoot)
-    return Join-Path (Get-FrameGenNGDataRoot -UserRoot $UserRoot) 'restore-points'
+    return Join-Path (Get-BeamFGDataRoot -UserRoot $UserRoot) 'restore-points'
 }
 
-function Get-FrameGenNGSettingsSnapshot {
+function Get-BeamFGSettingsSnapshot {
     param([Parameter(Mandatory)][string]$UserRoot)
     $path = Join-Path $UserRoot 'settings\settings.json'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         return [pscustomobject][ordered]@{ available = $false; path = $path }
     }
-    $settings = ConvertFrom-FrameGenNGJsonFile -Path $path
-    $enabledExists = Test-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey
-    $multiplierExists = Test-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey
+    $settings = ConvertFrom-BeamFGJsonFile -Path $path
+    $enabledExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey
+    $multiplierExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey
     return [pscustomobject][ordered]@{
         available = $true
         path = $path
         enabledExists = $enabledExists
-        enabled = if ($enabledExists) { [bool](Get-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
+        enabled = if ($enabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
         multiplierExists = $multiplierExists
-        multiplier = if ($multiplierExists) { [int](Get-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
+        multiplier = if ($multiplierExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
     }
 }
 
-function Get-FrameGenNGRestorePoints {
+function Get-BeamFGRestorePoints {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$UserRoot)
 
-    $root = Get-FrameGenNGRestorePointRoot -UserRoot $UserRoot
+    $root = Get-BeamFGRestorePointRoot -UserRoot $UserRoot
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { return @() }
     $points = foreach ($directory in Get-ChildItem -LiteralPath $root -Directory -Force) {
         $metadataPath = Join-Path $directory.FullName 'metadata.json'
@@ -46,20 +46,20 @@ function Get-FrameGenNGRestorePoints {
     return @($points | Sort-Object { [datetime]$_.createdAt } -Descending)
 }
 
-function Invoke-FrameGenNGRestorePointRetention {
+function Invoke-BeamFGRestorePointRetention {
     param([Parameter(Mandatory)][string]$UserRoot)
 
-    $automatic = @(Get-FrameGenNGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.kind -eq 'automatic' } | Sort-Object { [datetime]$_.createdAt } -Descending)
+    $automatic = @(Get-BeamFGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.kind -eq 'automatic' } | Sort-Object { [datetime]$_.createdAt } -Descending)
     foreach ($point in @($automatic | Select-Object -Skip $script:AutomaticRestorePointLimit)) {
         $path = [System.IO.Path]::GetFullPath([string]$point.path)
-        $root = [System.IO.Path]::GetFullPath((Get-FrameGenNGRestorePointRoot -UserRoot $UserRoot)).TrimEnd('\')
+        $root = [System.IO.Path]::GetFullPath((Get-BeamFGRestorePointRoot -UserRoot $UserRoot)).TrimEnd('\')
         if ($path.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
             Remove-Item -LiteralPath $path -Recurse -Force
         }
     }
 }
 
-function New-FrameGenNGRestorePoint {
+function New-BeamFGRestorePoint {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$UserRoot,
@@ -72,21 +72,21 @@ function New-FrameGenNGRestorePoint {
     Assert-BeamNGClosed
     $kind = if ($Reason -eq 'manual') { 'manual' } else { 'automatic' }
     if ($kind -eq 'manual') {
-        $manualCount = @(Get-FrameGenNGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.kind -eq 'manual' }).Count
+        $manualCount = @(Get-BeamFGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.kind -eq 'manual' }).Count
         if ($manualCount -ge $script:ManualRestorePointLimit) {
             throw "The manual restore-point limit ($($script:ManualRestorePointLimit)) has been reached. Delete an older manual point first."
         }
     }
 
-    $packageRoot = Get-FrameGenNGPackageRoot
+    $packageRoot = Get-BeamFGPackageRoot
     $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-    $restoreRoot = Get-FrameGenNGRestorePointRoot -UserRoot $UserRoot
+    $restoreRoot = Get-BeamFGRestorePointRoot -UserRoot $UserRoot
     $destination = Join-Path $restoreRoot $id
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     try {
         $packageZip = Join-Path $destination 'package.zip'
         Compress-Archive -LiteralPath $packageRoot -DestinationPath $packageZip -CompressionLevel Optimal
-        $stateRecord = Read-FrameGenNGState -UserRoot $UserRoot -AllowBackup
+        $stateRecord = Read-BeamFGState -UserRoot $UserRoot -AllowBackup
         $installed = $null -ne $stateRecord
         $state = if ($installed) { $stateRecord.state } else { $null }
         $gameIdentity = $null
@@ -100,38 +100,38 @@ function New-FrameGenNGRestorePoint {
             kind = $kind
             reason = $Reason
             label = if ([string]::IsNullOrWhiteSpace($Label)) { switch ($Reason) { 'before-install' { 'Before installation' } 'before-reinstall' { 'Before reinstall' } 'before-update' { 'Before update' } 'before-uninstall' { 'Before uninstall' } 'before-restore' { 'Before restore' } default { 'Manual restore point' } } } else { $Label.Trim() }
-            version = Get-FrameGenNGVersion
+            version = Get-BeamFGVersion
             installed = $installed
             profile = if ($installed) { [string]$state.profile } else { $null }
             gameIdentity = $gameIdentity
-            settings = Get-FrameGenNGSettingsSnapshot -UserRoot $UserRoot
+            settings = Get-BeamFGSettingsSnapshot -UserRoot $UserRoot
             packageSha256 = (Get-FileHash -LiteralPath $packageZip -Algorithm SHA256).Hash.ToLowerInvariant()
         }
         # Metadata is written last; readers ignore incomplete folders without it.
         Write-JsonFile -Value $metadata -Path (Join-Path $destination 'metadata.json') -Depth 20
-        Invoke-FrameGenNGRestorePointRetention -UserRoot $UserRoot
-        return @(Get-FrameGenNGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.id -eq $id })[0]
+        Invoke-BeamFGRestorePointRetention -UserRoot $UserRoot
+        return @(Get-BeamFGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.id -eq $id })[0]
     } catch {
         if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
         throw
     }
 }
 
-function Remove-FrameGenNGRestorePoint {
+function Remove-BeamFGRestorePoint {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$UserRoot, [Parameter(Mandatory)][string]$Id)
-    $point = @(Get-FrameGenNGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.id -eq $Id }) | Select-Object -First 1
+    $point = @(Get-BeamFGRestorePoints -UserRoot $UserRoot | Where-Object { [string]$_.id -eq $Id }) | Select-Object -First 1
     if ($null -eq $point) { throw "Restore point not found: $Id" }
-    $root = [System.IO.Path]::GetFullPath((Get-FrameGenNGRestorePointRoot -UserRoot $UserRoot)).TrimEnd('\')
+    $root = [System.IO.Path]::GetFullPath((Get-BeamFGRestorePointRoot -UserRoot $UserRoot)).TrimEnd('\')
     $path = [System.IO.Path]::GetFullPath([string]$point.path)
     if (-not $path.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe restore-point path.' }
     Remove-Item -LiteralPath $path -Recurse -Force
 }
 
-function Invoke-FrameGenNGTechnicalBackupRetention {
+function Invoke-BeamFGTechnicalBackupRetention {
     param([Parameter(Mandatory)][string]$UserRoot, [string]$ActiveBackupRoot)
 
-    $dataRoot = Get-FrameGenNGDataRoot -UserRoot $UserRoot
+    $dataRoot = Get-BeamFGDataRoot -UserRoot $UserRoot
     $backupRoot = Join-Path $dataRoot 'backups'
     if (Test-Path -LiteralPath $backupRoot -PathType Container) {
         $active = if ([string]::IsNullOrWhiteSpace($ActiveBackupRoot)) { $null } else { [System.IO.Path]::GetFullPath($ActiveBackupRoot).TrimEnd('\') }

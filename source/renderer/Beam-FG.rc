@@ -20,13 +20,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "FrameGenNG contributors"
-            VALUE "FileDescription", "FrameGenNG"
+            VALUE "CompanyName", "Beam-FG contributors"
+            VALUE "FileDescription", "Beam-FG"
             VALUE "FileVersion", VER_FILE_VERSION_STR "\0"
-            VALUE "InternalName", "FrameGenNG"
+            VALUE "InternalName", "Beam-FG"
             VALUE "LegalCopyright", "Copyright (C) 2026"
-            VALUE "OriginalFilename", "FrameGenNG.dll"
-            VALUE "ProductName", "FrameGenNG"
+            VALUE "OriginalFilename", "Beam-FG.dll"
+            VALUE "ProductName", "Beam-FG"
             VALUE "ProductVersion", VER_PRODUCT_VERSION_STR "\0"
         END
     END

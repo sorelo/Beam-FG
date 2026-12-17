@@ -1,7 +1,8 @@
 ﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:ProductName = 'FrameGenNG'
+$script:ProductName = 'Beam-FG'
+$script:LegacyProductName = 'FrameGenNG'
 $script:StateFileName = 'install-state.json'
 $script:SettingsEnabledKey = 'BeamNGFrameGenerationEnabled'
 $script:SettingsMultiplierKey = 'BeamNGFrameGenerationMultiplier'
@@ -11,14 +12,14 @@ $script:ManualRestorePointLimit = 10
 $script:TechnicalBackupLimit = 2
 $script:RecoveryArtifactLimit = 3
 
-. (Join-Path $PSScriptRoot 'Core\FrameGenNG.Json.ps1')
+. (Join-Path $PSScriptRoot 'Core\Beam-FG.Json.ps1')
 
-function Get-FrameGenNGPackageRoot {
+function Get-BeamFGPackageRoot {
     return [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 }
 
-function Get-FrameGenNGVersion {
-    $versionPath = Join-Path (Get-FrameGenNGPackageRoot) 'VERSION'
+function Get-BeamFGVersion {
+    $versionPath = Join-Path (Get-BeamFGPackageRoot) 'VERSION'
     if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
         throw "VERSION file not found: $versionPath"
     }
@@ -43,13 +44,13 @@ function Resolve-BeamNGGameRoot {
     if (-not [string]::IsNullOrWhiteSpace($GameRoot)) {
         $candidate = [System.IO.Path]::GetFullPath($GameRoot).TrimEnd('\')
     } else {
-        $candidate = [System.IO.Path]::GetFullPath((Split-Path -Parent (Get-FrameGenNGPackageRoot))).TrimEnd('\')
+        $candidate = [System.IO.Path]::GetFullPath((Split-Path -Parent (Get-BeamFGPackageRoot))).TrimEnd('\')
     }
 
     if (-not (Test-BeamNGGameRoot -Path $candidate)) {
         throw @"
-FrameGenNG must be placed directly in the BeamNG.drive root folder.
-Expected folder: <BeamNG.drive>\FrameGenNG
+Beam-FG must be placed directly in the BeamNG.drive root folder.
+Expected folder: <BeamNG.drive>\Beam-FG
 Checked folder: $candidate
 Expected executable: Bin64\BeamNG.drive.x64.exe
 "@
@@ -99,7 +100,7 @@ function Resolve-BeamNGUserRoot {
     throw "Invalid BeamNG user folder. No settings.json was found under $base or $currentRoot"
 }
 
-function Get-FrameGenNGGameLanguage {
+function Get-BeamFGGameLanguage {
     param([Parameter(Mandatory)][string]$UserRoot)
 
     $settingsPath = Join-Path $UserRoot 'settings\cloud\settings.json'
@@ -117,7 +118,7 @@ function Get-FrameGenNGGameLanguage {
     return 'en'
 }
 
-function Get-FrameGenNGGameStrings {
+function Get-BeamFGGameStrings {
     param([Parameter(Mandatory)][string]$UserRoot)
 
     $strings = @{
@@ -210,20 +211,20 @@ function Get-FrameGenNGGameStrings {
             Recommended = '2× — 권장'
         }
     }
-    return $strings[(Get-FrameGenNGGameLanguage -UserRoot $UserRoot)]
+    return $strings[(Get-BeamFGGameLanguage -UserRoot $UserRoot)]
 }
 
-function Get-FrameGenNGDataRoot {
+function Get-BeamFGDataRoot {
     param([Parameter(Mandatory)][string]$UserRoot)
-    return Join-Path $UserRoot 'FrameGenNG'
+    return Join-Path $UserRoot 'Beam-FG'
 }
 
-function Get-FrameGenNGStatePath {
+function Get-BeamFGStatePath {
     param([Parameter(Mandatory)][string]$UserRoot)
-    return Join-Path (Get-FrameGenNGDataRoot -UserRoot $UserRoot) $script:StateFileName
+    return Join-Path (Get-BeamFGDataRoot -UserRoot $UserRoot) $script:StateFileName
 }
 
-. (Join-Path $PSScriptRoot 'Core\FrameGenNG.Recovery.ps1')
+. (Join-Path $PSScriptRoot 'Core\Beam-FG.Recovery.ps1')
 
 function Get-BeamNGLauncherIniPath {
     param([string]$LauncherIni)
@@ -261,16 +262,16 @@ function Get-BeamNGIdentity {
     }
 }
 
-function Read-FrameGenNGState {
+function Read-BeamFGState {
     param(
         [Parameter(Mandatory)][string]$UserRoot,
         [switch]$AllowBackup
     )
-    $primary = Get-FrameGenNGStatePath -UserRoot $UserRoot
+    $primary = Get-BeamFGStatePath -UserRoot $UserRoot
     $candidates = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $primary -PathType Leaf) { $candidates.Add($primary) }
     if ($AllowBackup) {
-        $backupRoot = Join-Path (Get-FrameGenNGDataRoot -UserRoot $UserRoot) 'backups'
+        $backupRoot = Join-Path (Get-BeamFGDataRoot -UserRoot $UserRoot) 'backups'
         if (Test-Path -LiteralPath $backupRoot -PathType Container) {
             foreach ($file in Get-ChildItem -LiteralPath $backupRoot -Filter 'installation-state.json' -Recurse -File -Force | Sort-Object LastWriteTime -Descending) {
                 $candidates.Add($file.FullName)
@@ -280,7 +281,7 @@ function Read-FrameGenNGState {
     foreach ($candidate in $candidates) {
         try {
             $state = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
-            if ([string]$state.product -eq $script:ProductName -and $state.PSObject.Properties.Name -contains 'targets') {
+            if ([string]$state.product -in @($script:ProductName, $script:LegacyProductName) -and $state.PSObject.Properties.Name -contains 'targets') {
                 return [pscustomobject]@{ state = $state; path = $candidate; primaryPath = $primary; recovered = ($candidate -ne $primary) }
             }
         } catch {
@@ -290,7 +291,7 @@ function Read-FrameGenNGState {
     return $null
 }
 
-function Assert-FrameGenNGPayloadIntegrity {
+function Assert-BeamFGPayloadIntegrity {
     param([Parameter(Mandatory)][string]$PackageRoot)
     $manifestPath = Join-Path $PackageRoot 'payload\manifest.json'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Payload manifest not found: $manifestPath" }
@@ -423,7 +424,7 @@ function Get-WindowsGraphicsAdapterNames {
     return $names
 }
 
-function Get-FrameGenNGProfile {
+function Get-BeamFGProfile {
     param([ValidateSet('Auto', 'LegacyRTX', 'NativeRTX', 'Universal')][string]$Profile = 'Auto')
 
     if ($Profile -ne 'Auto') {
@@ -506,14 +507,26 @@ function Get-DirectoryFileRecords {
 function Test-InstalledDirectoryFiles {
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)]$InstalledFiles
+        [Parameter(Mandatory)]$InstalledFiles,
+        [string[]]$ExcludedRelativePaths = @()
     )
 
+    $excludedSet = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+    foreach ($excludedPath in @($ExcludedRelativePaths)) {
+        if (-not [string]::IsNullOrWhiteSpace($excludedPath)) {
+            [void]$excludedSet.Add($excludedPath.Replace('\', '/').TrimStart('/'))
+        }
+    }
+
     $expectedFiles = @($InstalledFiles | Where-Object {
-        -not (Test-MutableRuntimeFile -RelativePath ([string]$_.relativePath))
+        $rel = ([string]$_.relativePath).Replace('\', '/')
+        -not (Test-MutableRuntimeFile -RelativePath $rel) -and -not $excludedSet.Contains($rel)
     })
     $currentFiles = @(Get-DirectoryFileRecords -Path $Path | Where-Object {
-        -not (Test-MutableRuntimeFile -RelativePath ([string]$_.relativePath))
+        $rel = ([string]$_.relativePath).Replace('\', '/')
+        -not (Test-MutableRuntimeFile -RelativePath $rel) -and -not $excludedSet.Contains($rel)
     })
     if ($currentFiles.Count -ne $expectedFiles.Count) {
         return $false
@@ -747,17 +760,17 @@ function Restore-TrackedTarget {
     if (Test-Path -LiteralPath $destination) {
         $currentHash = Get-PathSha256 -Path $destination
         $installedHash = [string]$Target.installedSha256
-        $changedOutsideFrameGenNG = -not [string]::IsNullOrWhiteSpace($installedHash) -and
+        $changedOutsideBeamFG = -not [string]::IsNullOrWhiteSpace($installedHash) -and
             $currentHash -ne $installedHash
-        if ($changedOutsideFrameGenNG -and -not [string]::IsNullOrWhiteSpace($RecoveryRoot)) {
+        if ($changedOutsideBeamFG -and -not [string]::IsNullOrWhiteSpace($RecoveryRoot)) {
             New-Item -ItemType Directory -Path $RecoveryRoot -Force | Out-Null
             $recoveryPath = Resolve-TrackedBackupPath -Root $RecoveryRoot -BackupName ([string]$Target.backupName)
             Copy-Item -LiteralPath $destination -Destination $recoveryPath -Recurse -Force
         }
-        $isRecognizedFrameGenNGTarget = Test-TrackedTargetOwnedByFrameGenNG -Target $Target -Destination $destination
-        if ($isGameTarget -and $changedOutsideFrameGenNG -and -not $isRecognizedFrameGenNGTarget) {
+        $isRecognizedBeamFGTarget = Test-TrackedTargetOwnedByBeamFG -Target $Target -Destination $destination
+        if ($isGameTarget -and $changedOutsideBeamFG -and -not $isRecognizedBeamFGTarget) {
             # A game update or another tool may have replaced this path. Keep the unknown file instead of
-            # restoring an older backup or deleting a file that no longer belongs to FrameGenNG.
+            # restoring an older backup or deleting a file that no longer belongs to Beam-FG.
             return
         }
         Remove-Item -LiteralPath $destination -Recurse -Force
@@ -776,7 +789,7 @@ function Restore-TrackedTarget {
     }
 }
 
-function Test-TrackedTargetOwnedByFrameGenNG {
+function Test-TrackedTargetOwnedByBeamFG {
     param(
         [Parameter(Mandatory)]$Target,
         [Parameter(Mandatory)][string]$Destination
@@ -789,12 +802,15 @@ function Test-TrackedTargetOwnedByFrameGenNG {
     }
 
     $name = [System.IO.Path]::GetFileName($Destination)
-    if ($name.Equals('FrameGenNG.ini', [System.StringComparison]::OrdinalIgnoreCase)) {
-        return Test-FrameGenNGRuntimeConfigFile -Path $Destination
+    if ($name.Equals('Beam-FG.ini', [System.StringComparison]::OrdinalIgnoreCase) -or
+        $name.Equals('FrameGenNG.ini', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return Test-BeamFGRuntimeConfigFile -Path $Destination
     }
     if ($name.Equals('FGNGEngine.ini', [System.StringComparison]::OrdinalIgnoreCase)) {
         if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) { return $false }
-        return (Get-Content -LiteralPath $Destination -TotalCount 1) -ceq '; FrameGenNG compatibility engine configuration.'
+        $firstLine = Get-Content -LiteralPath $Destination -TotalCount 1
+        return ($firstLine -ceq '; Beam-FG RTX 20/30 compatibility engine configuration.') -or
+            ($firstLine -ceq '; FrameGenNG compatibility engine configuration.')
     }
     if ([bool]$Target.isDirectory -and
         $Target.PSObject.Properties.Name -contains 'installedFiles' -and
@@ -818,7 +834,7 @@ function Assert-TrackedTargetBackupsAvailable {
     }
 }
 
-function New-FrameGenNGToggleItem {
+function New-BeamFGToggleItem {
     param(
         [Parameter(Mandatory)][string]$Label,
         [Parameter(Mandatory)][string]$Tooltip,
@@ -840,27 +856,27 @@ function Get-GraphicsLayoutPatch {
         [Parameter(Mandatory)][string]$SourcePath,
         [Parameter(Mandatory)][string]$UserRoot
     )
-    $layout = ConvertFrom-FrameGenNGJsonFile -Path $SourcePath
-    $text = Get-FrameGenNGGameStrings -UserRoot $UserRoot
-    $graphics = @(Get-FrameGenNGJsonProperty -Object $layout -Name 'items' | Where-Object {
-        (Test-FrameGenNGJsonProperty -Object $_ -Name 'categoryId') -and
-        (Get-FrameGenNGJsonProperty -Object $_ -Name 'categoryId') -eq 'graphics'
+    $layout = ConvertFrom-BeamFGJsonFile -Path $SourcePath
+    $text = Get-BeamFGGameStrings -UserRoot $UserRoot
+    $graphics = @(Get-BeamFGJsonProperty -Object $layout -Name 'items' | Where-Object {
+        (Test-BeamFGJsonProperty -Object $_ -Name 'categoryId') -and
+        (Get-BeamFGJsonProperty -Object $_ -Name 'categoryId') -eq 'graphics'
     })
     if ($graphics.Count -ne 1) { throw "BeamNG graphics category is missing or ambiguous: $($graphics.Count)" }
 
-    $groups = @(Get-FrameGenNGJsonProperty -Object $graphics[0] -Name 'items' | Where-Object {
-        (Test-FrameGenNGJsonProperty -Object $_ -Name 'items') -and
-        @((Get-FrameGenNGJsonProperty -Object $_ -Name 'items') | Where-Object {
-            (Test-FrameGenNGJsonProperty -Object $_ -Name 'setting') -and
-            (Get-FrameGenNGJsonProperty -Object $_ -Name 'setting') -eq 'GraphicAntialiasType'
+    $groups = @(Get-BeamFGJsonProperty -Object $graphics[0] -Name 'items' | Where-Object {
+        (Test-BeamFGJsonProperty -Object $_ -Name 'items') -and
+        @((Get-BeamFGJsonProperty -Object $_ -Name 'items') | Where-Object {
+            (Test-BeamFGJsonProperty -Object $_ -Name 'setting') -and
+            (Get-BeamFGJsonProperty -Object $_ -Name 'setting') -eq 'GraphicAntialiasType'
         }).Count -eq 1
     })
     if ($groups.Count -ne 1) { throw "BeamNG upscaling group is missing or ambiguous: $($groups.Count)" }
 
-    $groupItems = @(Get-FrameGenNGJsonProperty -Object $groups[0] -Name 'items')
+    $groupItems = @(Get-BeamFGJsonProperty -Object $groups[0] -Name 'items')
     $alreadyPatched = @($groupItems | Where-Object {
-        (Test-FrameGenNGJsonProperty -Object $_ -Name 'setting') -and
-        (Get-FrameGenNGJsonProperty -Object $_ -Name 'setting') -eq $script:SettingsEnabledKey
+        (Test-BeamFGJsonProperty -Object $_ -Name 'setting') -and
+        (Get-BeamFGJsonProperty -Object $_ -Name 'setting') -eq $script:SettingsEnabledKey
     }).Count -gt 0
     if ($alreadyPatched) { return $layout }
 
@@ -868,18 +884,18 @@ function Get-GraphicsLayoutPatch {
         [pscustomobject][ordered]@{
             version = '0.40'; label = $text.Heading; interactive = $false
             condition_always_off = $false; condition_not_shipping = $false; condition_simplemenu = ''
-            condition_visible = 'FrameGenNGSupportedUpscalerSelected'; condition_enabled = ''; itemType = 'heading'
+            condition_visible = 'BeamFGSupportedUpscalerSelected'; condition_enabled = ''; itemType = 'heading'
             component = 'OptionsHeading'; icon = '_empty'; variant = 'h4'; search = @('label')
         },
-        (New-FrameGenNGToggleItem -Label $text.Enabled -Tooltip $text.EnabledTooltip `
-            -VisibleCondition 'FrameGenNGMultiFrameUpscalerSelected'),
-        (New-FrameGenNGToggleItem -Label "$($text.Enabled) (x2)" -Tooltip $text.EnabledTooltip `
-            -VisibleCondition 'FrameGenNGFixedMultiplierUpscalerSelected'),
+        (New-BeamFGToggleItem -Label $text.Enabled -Tooltip $text.EnabledTooltip `
+            -VisibleCondition 'BeamFGMultiFrameUpscalerSelected'),
+        (New-BeamFGToggleItem -Label "$($text.Enabled) (x2)" -Tooltip $text.EnabledTooltip `
+            -VisibleCondition 'BeamFGFixedMultiplierUpscalerSelected'),
         [pscustomobject][ordered]@{
             version = '0.40'; label = $text.Multiplier
             tooltip = $text.MultiplierTooltip
             setting = $script:SettingsMultiplierKey; interactive = $true; condition_always_off = $false
-            condition_not_shipping = $false; condition_simplemenu = ''; condition_visible = 'FrameGenNGMultiFrameUpscalerSelected'
+            condition_not_shipping = $false; condition_simplemenu = ''; condition_visible = 'BeamFGMultiFrameUpscalerSelected'
             condition_enabled = $script:SettingsEnabledKey; itemType = 'options'; component = 'BngSmartSelect'
             separateLabel = $true; manualApply = $false; manualLua = ''; optionsSource = ''
             options = @(
@@ -896,14 +912,14 @@ function Get-GraphicsLayoutPatch {
     $inserted = $false
     foreach ($item in $groupItems) {
         $newItems.Add($item)
-        if (-not $inserted -and (Test-FrameGenNGJsonProperty -Object $item -Name 'setting') -and
-            (Get-FrameGenNGJsonProperty -Object $item -Name 'setting') -eq 'GraphicUpscalingSharpness') {
+        if (-not $inserted -and (Test-BeamFGJsonProperty -Object $item -Name 'setting') -and
+            (Get-BeamFGJsonProperty -Object $item -Name 'setting') -eq 'GraphicUpscalingSharpness') {
             foreach ($fgItem in $fgItems) { $newItems.Add($fgItem) }
             $inserted = $true
         }
     }
-    if (-not $inserted) { throw 'Unable to find the FrameGenNG control insertion point after the upscaling settings.' }
-    Set-FrameGenNGJsonProperty -Object $groups[0] -Name 'items' -Value $newItems.ToArray()
+    if (-not $inserted) { throw 'Unable to find the Beam-FG control insertion point after the upscaling settings.' }
+    Set-BeamFGJsonProperty -Object $groups[0] -Name 'items' -Value $newItems.ToArray()
     return $layout
 }
 
@@ -914,9 +930,9 @@ function Get-ConditionsPatch {
     )
     $conditions = Get-Content -LiteralPath $SourcePath -Raw
     $requiredConditions = @(
-        'FrameGenNGSupportedUpscalerSelected',
-        'FrameGenNGMultiFrameUpscalerSelected',
-        'FrameGenNGFixedMultiplierUpscalerSelected'
+        'BeamFGSupportedUpscalerSelected',
+        'BeamFGMultiFrameUpscalerSelected',
+        'BeamFGFixedMultiplierUpscalerSelected'
     )
     $missingConditions = @($requiredConditions | Where-Object { $conditions -notmatch "\b$($_)\s*\(" })
     if ($missingConditions.Count -eq 0) {
@@ -931,7 +947,7 @@ function Get-ConditionsPatch {
     $supportsDlssFrameGeneration = if ($Profile -eq 'Universal') { 'false' } else { 'true' }
     $addition = @"
 `$1
-    FrameGenNGSupportedUpscalerSelected(values) {
+    BeamFGSupportedUpscalerSelected(values) {
       const isVulkan = String(SysInfo.videoAdapter.value || "").toLowerCase() === "vulkan"
       const supportsDlssFrameGeneration = $supportsDlssFrameGeneration
       const supportedUpscalers = isVulkan
@@ -939,11 +955,11 @@ function Get-ConditionsPatch {
         : ["xess", ...(supportsDlssFrameGeneration ? ["dlss"] : [])]
       return supportedUpscalers.includes(values.GraphicAntialiasType)
     },
-    FrameGenNGMultiFrameUpscalerSelected(values) {
+    BeamFGMultiFrameUpscalerSelected(values) {
       const isVulkan = String(SysInfo.videoAdapter.value || "").toLowerCase() === "vulkan"
       return $supportsDlssFrameGeneration && !isVulkan && values.GraphicAntialiasType === "dlss"
     },
-    FrameGenNGFixedMultiplierUpscalerSelected(values) {
+    BeamFGFixedMultiplierUpscalerSelected(values) {
       const isVulkan = String(SysInfo.videoAdapter.value || "").toLowerCase() === "vulkan"
       const supportedUpscalers = isVulkan
         ? []
@@ -963,8 +979,8 @@ function Get-HdrEncoderPatch {
     $originalHdr10Constant = 'static const uint OutputMode_HDR10 = 2;'
     $hdr10Comparison = 'outputMode == OutputMode_HDR10'
 
-    if ($source.Contains('FrameGenNGIsHdr10Output')) {
-        throw "The BeamNG HDR encoder already contains a FrameGenNG bridge: $SourcePath"
+    if ($source.Contains('BeamFGIsHdr10Output') -or $source.Contains('FrameGenNGIsHdr10Output')) {
+        throw "The BeamNG HDR encoder already contains a Beam-FG bridge: $SourcePath"
     }
     if (-not $source.Contains($originalScRgbConstant) -or
         -not $source.Contains($originalHdr10Constant) -or
@@ -984,13 +1000,13 @@ static const uint OutputMode_HDR10Native = 2;
 #endif
 
 // Vulkan keeps BeamNG's native scRGB modes; DX12 uses the HDR10 swapchain bridge.
-bool FrameGenNGIsHdr10Output(uint outputMode)
+bool BeamFGIsHdr10Output(uint outputMode)
 {
    return outputMode == OutputMode_HDR10 || outputMode == OutputMode_HDR10Native;
 }
 '@
 
-    $patched = $source.Replace($hdr10Comparison, 'FrameGenNGIsHdr10Output(outputMode)')
+    $patched = $source.Replace($hdr10Comparison, 'BeamFGIsHdr10Output(outputMode)')
     $patched = $patched.Replace($originalHdr10Constant, '')
     $patched = $patched.Replace($originalScRgbConstant, $bridge)
     return $patched
@@ -998,11 +1014,11 @@ bool FrameGenNGIsHdr10Output(uint outputMode)
 
 function Get-OriginalSettingState {
     param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)][string]$Name)
-    $exists = Test-FrameGenNGJsonProperty -Object $Settings -Name $Name
+    $exists = Test-BeamFGJsonProperty -Object $Settings -Name $Name
     return [pscustomobject][ordered]@{
         name = $Name
         existed = $exists
-        value = if ($exists) { Get-FrameGenNGJsonProperty -Object $Settings -Name $Name } else { $null }
+        value = if ($exists) { Get-BeamFGJsonProperty -Object $Settings -Name $Name } else { $null }
     }
 }
 
@@ -1010,25 +1026,28 @@ function Restore-SettingState {
     param([Parameter(Mandatory)]$Settings, [Parameter(Mandatory)]$State)
     $name = [string]$State.name
     if ([bool]$State.existed) {
-        Set-FrameGenNGJsonProperty -Object $Settings -Name $name -Value $State.value
+        Set-BeamFGJsonProperty -Object $Settings -Name $name -Value $State.value
     } else {
-        Remove-FrameGenNGJsonProperty -Object $Settings -Name $name
+        Remove-BeamFGJsonProperty -Object $Settings -Name $name
     }
 }
 
-function Test-FrameGenNGLayoutItem {
+function Test-BeamFGLayoutItem {
     param([AllowNull()]$Item)
 
     if ($null -eq $Item) { return $false }
-    if (Test-FrameGenNGJsonProperty -Object $Item -Name 'setting') {
-        $settingName = [string](Get-FrameGenNGJsonProperty -Object $Item -Name 'setting')
+    if (Test-BeamFGJsonProperty -Object $Item -Name 'setting') {
+        $settingName = [string](Get-BeamFGJsonProperty -Object $Item -Name 'setting')
         if ($settingName -in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey)) {
             return $true
         }
     }
-    if (Test-FrameGenNGJsonProperty -Object $Item -Name 'condition_visible') {
-        $visibleCondition = [string](Get-FrameGenNGJsonProperty -Object $Item -Name 'condition_visible')
+    if (Test-BeamFGJsonProperty -Object $Item -Name 'condition_visible') {
+        $visibleCondition = [string](Get-BeamFGJsonProperty -Object $Item -Name 'condition_visible')
         if ($visibleCondition -in @(
+            'BeamFGSupportedUpscalerSelected',
+            'BeamFGMultiFrameUpscalerSelected',
+            'BeamFGFixedMultiplierUpscalerSelected',
             'FrameGenNGSupportedUpscalerSelected',
             'FrameGenNGMultiFrameUpscalerSelected',
             'FrameGenNGFixedMultiplierUpscalerSelected'
@@ -1039,7 +1058,7 @@ function Test-FrameGenNGLayoutItem {
     return $false
 }
 
-function Test-FrameGenNGJsonValueEqual {
+function Test-BeamFGJsonValueEqual {
     param(
         [AllowNull()]$Left,
         [AllowNull()]$Right
@@ -1052,7 +1071,7 @@ function Test-FrameGenNGJsonValueEqual {
         if ($Left.Count -ne $Right.Count) { return $false }
         foreach ($key in $Left.Keys) {
             if (-not ([System.Collections.IDictionary]$Right).Contains($key)) { return $false }
-            if (-not (Test-FrameGenNGJsonValueEqual -Left $Left[$key] -Right $Right[$key])) { return $false }
+            if (-not (Test-BeamFGJsonValueEqual -Left $Left[$key] -Right $Right[$key])) { return $false }
         }
         return $true
     }
@@ -1063,7 +1082,7 @@ function Test-FrameGenNGJsonValueEqual {
         $rightItems = @($Right)
         if ($leftItems.Count -ne $rightItems.Count) { return $false }
         for ($i = 0; $i -lt $leftItems.Count; $i++) {
-            if (-not (Test-FrameGenNGJsonValueEqual -Left $leftItems[$i] -Right $rightItems[$i])) { return $false }
+            if (-not (Test-BeamFGJsonValueEqual -Left $leftItems[$i] -Right $rightItems[$i])) { return $false }
         }
         return $true
     }
@@ -1079,24 +1098,24 @@ function Remove-GraphicsLayoutPatch {
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     try {
-        $layout = ConvertFrom-FrameGenNGJsonFile -Path $Path
+        $layout = ConvertFrom-BeamFGJsonFile -Path $Path
     } catch {
         return $false
     }
-    if (-not (Test-FrameGenNGJsonProperty -Object $layout -Name 'items')) { return $false }
+    if (-not (Test-BeamFGJsonProperty -Object $layout -Name 'items')) { return $false }
 
     $removed = $false
-    $categories = @(Get-FrameGenNGJsonProperty -Object $layout -Name 'items')
+    $categories = @(Get-BeamFGJsonProperty -Object $layout -Name 'items')
     foreach ($category in $categories) {
-        if (-not (Test-FrameGenNGJsonProperty -Object $category -Name 'items')) { continue }
-        $groups = @(Get-FrameGenNGJsonProperty -Object $category -Name 'items')
+        if (-not (Test-BeamFGJsonProperty -Object $category -Name 'items')) { continue }
+        $groups = @(Get-BeamFGJsonProperty -Object $category -Name 'items')
         foreach ($group in $groups) {
-            if (-not (Test-FrameGenNGJsonProperty -Object $group -Name 'items')) { continue }
-            $groupItems = @(Get-FrameGenNGJsonProperty -Object $group -Name 'items')
+            if (-not (Test-BeamFGJsonProperty -Object $group -Name 'items')) { continue }
+            $groupItems = @(Get-BeamFGJsonProperty -Object $group -Name 'items')
             $filtered = [System.Collections.Generic.List[object]]::new()
             $groupChanged = $false
             foreach ($item in $groupItems) {
-                if (Test-FrameGenNGLayoutItem -Item $item) {
+                if (Test-BeamFGLayoutItem -Item $item) {
                     $removed = $true
                     $groupChanged = $true
                 } else {
@@ -1104,7 +1123,7 @@ function Remove-GraphicsLayoutPatch {
                 }
             }
             if ($groupChanged) {
-                Set-FrameGenNGJsonProperty -Object $group -Name 'items' -Value $filtered.ToArray()
+                Set-BeamFGJsonProperty -Object $group -Name 'items' -Value $filtered.ToArray()
             }
         }
     }
@@ -1114,8 +1133,8 @@ function Remove-GraphicsLayoutPatch {
     if (-not [string]::IsNullOrWhiteSpace($VanillaSourcePath) -and
         (Test-Path -LiteralPath $VanillaSourcePath -PathType Leaf)) {
         try {
-            $vanillaLayout = ConvertFrom-FrameGenNGJsonFile -Path $VanillaSourcePath
-            if (Test-FrameGenNGJsonValueEqual -Left $layout -Right $vanillaLayout) {
+            $vanillaLayout = ConvertFrom-BeamFGJsonFile -Path $VanillaSourcePath
+            if (Test-BeamFGJsonValueEqual -Left $layout -Right $vanillaLayout) {
                 Remove-Item -LiteralPath $Path -Force
                 return $true
             }
@@ -1138,6 +1157,9 @@ function Remove-ConditionsPatch {
     $content = [System.IO.File]::ReadAllText($Path)
     $original = $content
     $methodNames = @(
+        'BeamFGSupportedUpscalerSelected',
+        'BeamFGMultiFrameUpscalerSelected',
+        'BeamFGFixedMultiplierUpscalerSelected',
         'FrameGenNGSupportedUpscalerSelected',
         'FrameGenNGMultiFrameUpscalerSelected',
         'FrameGenNGFixedMultiplierUpscalerSelected'
@@ -1235,7 +1257,7 @@ function Remove-ConditionsPatch {
     return $true
 }
 
-function Remove-FrameGenNGSettingsKeys {
+function Remove-BeamFGSettingsKeys {
     param([Parameter(Mandatory)][string]$SettingsPath)
 
     $removedAny = $false
@@ -1247,14 +1269,14 @@ function Remove-FrameGenNGSettingsKeys {
     foreach ($candidate in $candidates) {
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
         try {
-            $settings = ConvertFrom-FrameGenNGJsonFile -Path $candidate
+            $settings = ConvertFrom-BeamFGJsonFile -Path $candidate
         } catch {
             continue
         }
         $changed = $false
         foreach ($key in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey)) {
-            if (Test-FrameGenNGJsonProperty -Object $settings -Name $key) {
-                Remove-FrameGenNGJsonProperty -Object $settings -Name $key
+            if (Test-BeamFGJsonProperty -Object $settings -Name $key) {
+                Remove-BeamFGJsonProperty -Object $settings -Name $key
                 $changed = $true
                 $removedAny = $true
             }
@@ -1288,7 +1310,7 @@ function Remove-EmptyDirectoryChain {
     }
 }
 
-function Invoke-FrameGenNGPostUninstallScrub {
+function Invoke-BeamFGPostUninstallScrub {
     param(
         [Parameter(Mandatory)][string]$UserRoot,
         [string]$GameRoot
@@ -1301,21 +1323,26 @@ function Invoke-FrameGenNGPostUninstallScrub {
     $conditionsTarget = Join-Path $UserRoot 'ui\ui-vue\src\modules\options\runtime\conditions.js'
     $settingsTarget = Join-Path $UserRoot 'settings\settings.json'
     $hdrTarget = Join-Path $UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl'
-    $lifecycleRoot = Join-Path $UserRoot 'mods\unpacked\FrameGenNG'
+    $lifecycleRoots = @(
+        (Join-Path $UserRoot 'mods\unpacked\Beam-FG'),
+        (Join-Path $UserRoot 'mods\unpacked\FrameGenNG')
+    )
     $shutdownSignal = Join-Path $UserRoot 'temp\frame_generation_shutdown.signal'
 
     Remove-GraphicsLayoutPatch -Path $layoutTarget -VanillaSourcePath $layoutSource | Out-Null
     Remove-ConditionsPatch -Path $conditionsTarget -VanillaSourcePath $conditionsSource | Out-Null
-    Remove-FrameGenNGSettingsKeys -SettingsPath $settingsTarget | Out-Null
+    Remove-BeamFGSettingsKeys -SettingsPath $settingsTarget | Out-Null
 
     if (Test-Path -LiteralPath $hdrTarget -PathType Leaf) {
         $hdrContent = [System.IO.File]::ReadAllText($hdrTarget)
-        if ($hdrContent.Contains('FrameGenNGIsHdr10Output')) {
+        if ($hdrContent.Contains('BeamFGIsHdr10Output') -or $hdrContent.Contains('FrameGenNGIsHdr10Output')) {
             Remove-Item -LiteralPath $hdrTarget -Force
         }
     }
-    if (Test-Path -LiteralPath $lifecycleRoot -PathType Container) {
-        Remove-Item -LiteralPath $lifecycleRoot -Recurse -Force
+    foreach ($lifecycleRoot in $lifecycleRoots) {
+        if (Test-Path -LiteralPath $lifecycleRoot -PathType Container) {
+            Remove-Item -LiteralPath $lifecycleRoot -Recurse -Force
+        }
     }
     if (Test-Path -LiteralPath $shutdownSignal -PathType Leaf) {
         Remove-Item -LiteralPath $shutdownSignal -Force
@@ -1326,7 +1353,7 @@ function Invoke-FrameGenNGPostUninstallScrub {
     Remove-EmptyDirectoryChain -StartPath (Join-Path $UserRoot 'mods\unpacked') -StopRoot $UserRoot
 }
 
-function Test-FrameGenNGNativeBinary {
+function Test-BeamFGNativeBinary {
     param(
         [Parameter(Mandatory)][string]$Path,
         [string]$PackageRoot
@@ -1336,7 +1363,8 @@ function Test-FrameGenNGNativeBinary {
 
     try {
         $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
-        if ($null -ne $versionInfo -and $versionInfo.ProductName -like 'FrameGenNG*') {
+        if ($null -ne $versionInfo -and
+            ($versionInfo.ProductName -like 'Beam-FG*' -or $versionInfo.ProductName -like 'FrameGenNG*')) {
             return $true
         }
     } catch {
@@ -1362,7 +1390,7 @@ function Test-FrameGenNGNativeBinary {
     return $false
 }
 
-function Get-FrameGenNGResidualItems {
+function Get-BeamFGResidualItems {
     param(
         [Parameter(Mandatory)][string]$GameRoot,
         [Parameter(Mandatory)][string]$UserRoot,
@@ -1375,7 +1403,9 @@ function Get-FrameGenNGResidualItems {
     $layoutTarget = Join-Path $UserRoot 'ui\ui-vue\src\modules\options\runtime\layout.json'
     if (Test-Path -LiteralPath $layoutTarget -PathType Leaf) {
         $layoutText = [System.IO.File]::ReadAllText($layoutTarget)
-        if ($layoutText.Contains($script:SettingsEnabledKey) -or $layoutText.Contains('FrameGenNGSupportedUpscalerSelected')) {
+        if ($layoutText.Contains($script:SettingsEnabledKey) -or
+            $layoutText.Contains('BeamFGSupportedUpscalerSelected') -or
+            $layoutText.Contains('FrameGenNGSupportedUpscalerSelected')) {
             $items.Add([pscustomobject]@{ kind = 'UserUiLayout'; path = $layoutTarget })
         }
     }
@@ -1383,7 +1413,8 @@ function Get-FrameGenNGResidualItems {
     $conditionsTarget = Join-Path $UserRoot 'ui\ui-vue\src\modules\options\runtime\conditions.js'
     if (Test-Path -LiteralPath $conditionsTarget -PathType Leaf) {
         $conditionsText = [System.IO.File]::ReadAllText($conditionsTarget)
-        if ($conditionsText.Contains('FrameGenNGSupportedUpscalerSelected')) {
+        if ($conditionsText.Contains('BeamFGSupportedUpscalerSelected') -or
+            $conditionsText.Contains('FrameGenNGSupportedUpscalerSelected')) {
             $items.Add([pscustomobject]@{ kind = 'UserUiConditions'; path = $conditionsTarget })
         }
     }
@@ -1395,9 +1426,9 @@ function Get-FrameGenNGResidualItems {
     foreach ($settingsFile in $settingsPaths) {
         if (-not (Test-Path -LiteralPath $settingsFile -PathType Leaf)) { continue }
         try {
-            $settingsObj = ConvertFrom-FrameGenNGJsonFile -Path $settingsFile
-            if ((Test-FrameGenNGJsonProperty -Object $settingsObj -Name $script:SettingsEnabledKey) -or
-                (Test-FrameGenNGJsonProperty -Object $settingsObj -Name $script:SettingsMultiplierKey)) {
+            $settingsObj = ConvertFrom-BeamFGJsonFile -Path $settingsFile
+            if ((Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsEnabledKey) -or
+                (Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsMultiplierKey)) {
                 $items.Add([pscustomobject]@{ kind = 'UserSettings'; path = $settingsFile })
             }
         } catch {
@@ -1406,29 +1437,44 @@ function Get-FrameGenNGResidualItems {
     }
 
     $hdrTarget = Join-Path $UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl'
-    if ((Test-Path -LiteralPath $hdrTarget -PathType Leaf) -and
-        ([System.IO.File]::ReadAllText($hdrTarget)).Contains('FrameGenNGIsHdr10Output')) {
-        $items.Add([pscustomobject]@{ kind = 'UserHdrShader'; path = $hdrTarget })
+    if (Test-Path -LiteralPath $hdrTarget -PathType Leaf) {
+        $hdrText = [System.IO.File]::ReadAllText($hdrTarget)
+        if ($hdrText.Contains('BeamFGIsHdr10Output') -or $hdrText.Contains('FrameGenNGIsHdr10Output')) {
+            $items.Add([pscustomobject]@{ kind = 'UserHdrShader'; path = $hdrTarget })
+        }
     }
 
-    $lifecycleRoot = Join-Path $UserRoot 'mods\unpacked\FrameGenNG'
-    if (Test-Path -LiteralPath $lifecycleRoot -PathType Container) {
-        $items.Add([pscustomobject]@{ kind = 'UserLifecycleMod'; path = $lifecycleRoot })
+    foreach ($lifecycleName in @('Beam-FG', 'FrameGenNG')) {
+        $lifecycleRoot = Join-Path $UserRoot "mods\unpacked\$lifecycleName"
+        if (Test-Path -LiteralPath $lifecycleRoot -PathType Container) {
+            $items.Add([pscustomobject]@{ kind = 'UserLifecycleMod'; path = $lifecycleRoot })
+        }
     }
 
-    $runtimeIni = Join-Path $gameBin 'FrameGenNG.ini'
-    if (Test-FrameGenNGRuntimeConfigFile -Path $runtimeIni) {
-        $items.Add([pscustomobject]@{ kind = 'GameConfig'; path = $runtimeIni })
+    $legacyStatePath = Join-Path $UserRoot 'FrameGenNG\install-state.json'
+    if (Test-Path -LiteralPath $legacyStatePath -PathType Leaf) {
+        $items.Add([pscustomobject]@{ kind = 'LegacyState'; path = $legacyStatePath })
+    }
+
+    foreach ($configName in @('Beam-FG.ini', 'FrameGenNG.ini')) {
+        $runtimeIni = Join-Path $gameBin $configName
+        if (Test-BeamFGRuntimeConfigFile -Path $runtimeIni) {
+            $items.Add([pscustomobject]@{ kind = 'GameConfig'; path = $runtimeIni })
+        }
     }
 
     $engineIni = Join-Path $gameBin 'FGNGEngine.ini'
-    if ((Test-Path -LiteralPath $engineIni -PathType Leaf) -and
-        ((Get-Content -LiteralPath $engineIni -TotalCount 1) -ceq '; FrameGenNG compatibility engine configuration.')) {
-        $items.Add([pscustomobject]@{ kind = 'GameEngineConfig'; path = $engineIni })
+    if (Test-Path -LiteralPath $engineIni -PathType Leaf) {
+        $engineHeader = Get-Content -LiteralPath $engineIni -TotalCount 1
+        if ($engineHeader -ceq '; Beam-FG RTX 20/30 compatibility engine configuration.' -or
+            $engineHeader -ceq '; FrameGenNG compatibility engine configuration.') {
+            $items.Add([pscustomobject]@{ kind = 'GameEngineConfig'; path = $engineIni })
+        }
     }
 
     foreach ($dirCheck in @(
-        @{ Name = 'FrameGenNG'; PayloadSub = 'payload\Bin64\FrameGenNG'; Kind = 'GameRuntimeDir' },
+        @{ Name = 'Beam-FG'; PayloadSub = 'payload\Bin64\Beam-FG'; Kind = 'GameRuntimeDir' },
+        @{ Name = 'FrameGenNG'; PayloadSub = 'payload\Bin64\Beam-FG'; Kind = 'GameRuntimeDir' },
         @{ Name = 'FGNGEngine'; PayloadSub = 'payload\Bin64\FGNGEngine'; Kind = 'GameEngineDir' }
     )) {
         $targetDir = Join-Path $gameBin $dirCheck.Name
@@ -1449,7 +1495,7 @@ function Get-FrameGenNGResidualItems {
 
     foreach ($binaryName in @('dxgi.dll', 'd3d12.dll')) {
         $binaryPath = Join-Path $gameBin $binaryName
-        if (Test-FrameGenNGNativeBinary -Path $binaryPath -PackageRoot $PackageRoot) {
+        if (Test-BeamFGNativeBinary -Path $binaryPath -PackageRoot $PackageRoot) {
             $items.Add([pscustomobject]@{ kind = 'GameNativeBinary'; path = $binaryPath })
         }
     }
@@ -1473,7 +1519,7 @@ function Get-FrameGenNGResidualItems {
     return $items.ToArray()
 }
 
-function New-FrameGenNGInstallationPlan {
+function New-BeamFGInstallationPlan {
     param(
         [Parameter(Mandatory)][string]$PackageRoot,
         [Parameter(Mandatory)][string]$GameRoot,
@@ -1485,14 +1531,14 @@ function New-FrameGenNGInstallationPlan {
     $gameBin = Join-Path $GameRoot 'Bin64'
     $nativeItems = @(
         [pscustomobject]@{ Source = Join-Path $payloadBin 'dxgi.dll'; Destination = Join-Path $gameBin 'dxgi.dll' },
-        [pscustomobject]@{ Source = Join-Path $payloadBin 'FrameGenNG.ini'; Destination = Join-Path $gameBin 'FrameGenNG.ini' },
-        [pscustomobject]@{ Source = Join-Path $payloadBin 'FrameGenNG'; Destination = Join-Path $gameBin 'FrameGenNG' }
+        [pscustomobject]@{ Source = Join-Path $payloadBin 'Beam-FG.ini'; Destination = Join-Path $gameBin 'Beam-FG.ini' },
+        [pscustomobject]@{ Source = Join-Path $payloadBin 'Beam-FG'; Destination = Join-Path $gameBin 'Beam-FG' }
     )
     if ($Profile -eq 'NativeRTX') {
         $nativeItems += @(
             [pscustomobject]@{
-                Source = Join-Path $payloadBin 'FrameGenNGMFG.asi'
-                Destination = Join-Path $gameBin 'FrameGenNG\plugins\FrameGenNGMFG.asi'
+                Source = Join-Path $payloadBin 'Beam-FGMFG.asi'
+                Destination = Join-Path $gameBin 'Beam-FG\plugins\Beam-FGMFG.asi'
             },
             [pscustomobject]@{
                 Source = Join-Path $payloadBin 'RTXMFG-Universal.json'
@@ -1507,15 +1553,15 @@ function New-FrameGenNGInstallationPlan {
         )
     }
 
-    $lifecycleRoot = Join-Path $UserRoot 'mods\unpacked\FrameGenNG'
+    $lifecycleRoot = Join-Path $UserRoot 'mods\unpacked\Beam-FG'
     $lifecycleItems = @(
         [pscustomobject]@{
-            Source = Join-Path $PackageRoot 'payload\user-mod\scripts\frameGenNG\modScript.lua'
-            Destination = Join-Path $lifecycleRoot 'scripts\frameGenNG\modScript.lua'
+            Source = Join-Path $PackageRoot 'payload\user-mod\scripts\beamFG\modScript.lua'
+            Destination = Join-Path $lifecycleRoot 'scripts\beamFG\modScript.lua'
         },
         [pscustomobject]@{
-            Source = Join-Path $PackageRoot 'payload\user-mod\lua\ge\extensions\frameGenNGLifecycle.lua'
-            Destination = Join-Path $lifecycleRoot 'lua\ge\extensions\frameGenNGLifecycle.lua'
+            Source = Join-Path $PackageRoot 'payload\user-mod\lua\ge\extensions\beamFGLifecycle.lua'
+            Destination = Join-Path $lifecycleRoot 'lua\ge\extensions\beamFGLifecycle.lua'
         }
     )
 
@@ -1532,12 +1578,13 @@ function New-FrameGenNGInstallationPlan {
     }
 }
 
-function Test-FrameGenNGRuntimeConfigFile {
+function Test-BeamFGRuntimeConfigFile {
     param([Parameter(Mandatory)][string]$Path)
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
-    $signature = '; FrameGenNG production configuration for BeamNG.drive.'
-    return (Get-Content -LiteralPath $Path -TotalCount 1) -ceq $signature
+    $firstLine = Get-Content -LiteralPath $Path -TotalCount 1
+    return ($firstLine -ceq '; Beam-FG production configuration for BeamNG.drive.') -or
+        ($firstLine -ceq '; FrameGenNG production configuration for BeamNG.drive.')
 }
 
 function Remove-ValidatedLegacyUpdateResidue {
@@ -1549,9 +1596,9 @@ function Remove-ValidatedLegacyUpdateResidue {
 
         $name = [System.IO.Path]::GetFileName($destination)
         $isOwnedRuntimeConfig = $name.Equals(
-            'FrameGenNG.ini',
+            'Beam-FG.ini',
             [System.StringComparison]::OrdinalIgnoreCase
-        ) -and (Test-FrameGenNGRuntimeConfigFile -Path $destination)
+        ) -and (Test-BeamFGRuntimeConfigFile -Path $destination)
         $isOwnedEngineDirectory = $name.Equals(
             'FGNGEngine',
             [System.StringComparison]::OrdinalIgnoreCase
@@ -1566,12 +1613,12 @@ function Remove-ValidatedLegacyUpdateResidue {
     }
 }
 
-function Assert-FrameGenNGInstallationPlan {
+function Assert-BeamFGInstallationPlan {
     param([Parameter(Mandatory)]$Plan)
 
     foreach ($nativeItem in @($Plan.NativeItems)) {
         if (Test-Path -LiteralPath $nativeItem.Destination) {
-            throw "A conflicting third-party file already exists: $($nativeItem.Destination). Remove the other graphics mod or restore BeamNG before installing FrameGenNG."
+            throw "A conflicting third-party file already exists: $($nativeItem.Destination). Remove the other graphics mod or restore BeamNG before installing Beam-FG."
         }
     }
 
@@ -1586,7 +1633,7 @@ function Assert-FrameGenNGInstallationPlan {
     }
 }
 
-function Install-FrameGenNG {
+function Install-BeamFG {
     [CmdletBinding()]
     param(
         [string]$GameRoot,
@@ -1596,23 +1643,25 @@ function Install-FrameGenNG {
     )
 
     Assert-BeamNGClosed
-    $packageRoot = Get-FrameGenNGPackageRoot
+    $packageRoot = Get-BeamFGPackageRoot
     $gameRootResolved = Resolve-BeamNGGameRoot -GameRoot $GameRoot
     $userRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
-    $payloadManifest = Assert-FrameGenNGPayloadIntegrity -PackageRoot $packageRoot
+    $payloadManifest = Assert-BeamFGPayloadIntegrity -PackageRoot $packageRoot
     $gameIdentity = Get-BeamNGIdentity -GameRoot $gameRootResolved -LauncherIni $LauncherIni
-    $statePath = Get-FrameGenNGStatePath -UserRoot $userRoot
-    if ($null -ne (Read-FrameGenNGState -UserRoot $userRoot -AllowBackup)) {
-        throw 'FrameGenNG is already installed. Use Reinstall after BeamNG update or Uninstall.'
+    $statePath = Get-BeamFGStatePath -UserRoot $userRoot
+    if ($null -ne (Read-BeamFGState -UserRoot $userRoot -AllowBackup)) {
+        throw 'Beam-FG is already installed. Use Reinstall after BeamNG update or Uninstall.'
     }
 
-    $gpu = Get-FrameGenNGProfile -Profile $Profile
-    $installationPlan = New-FrameGenNGInstallationPlan -PackageRoot $packageRoot -GameRoot $gameRootResolved -UserRoot $userRoot -Profile $gpu.Profile
+    $gpu = Get-BeamFGProfile -Profile $Profile
+    $installationPlan = New-BeamFGInstallationPlan -PackageRoot $packageRoot -GameRoot $gameRootResolved -UserRoot $userRoot -Profile $gpu.Profile
     Remove-ValidatedLegacyUpdateResidue -Plan $installationPlan
 
-    if ((Test-Path -LiteralPath $installationPlan.HdrEncoderTarget -PathType Leaf) -and
-        ([System.IO.File]::ReadAllText($installationPlan.HdrEncoderTarget)).Contains('FrameGenNGIsHdr10Output')) {
-        Remove-Item -LiteralPath $installationPlan.HdrEncoderTarget -Force
+    if (Test-Path -LiteralPath $installationPlan.HdrEncoderTarget -PathType Leaf) {
+        $hdrContent = [System.IO.File]::ReadAllText($installationPlan.HdrEncoderTarget)
+        if ($hdrContent.Contains('BeamFGIsHdr10Output') -or $hdrContent.Contains('FrameGenNGIsHdr10Output')) {
+            Remove-Item -LiteralPath $installationPlan.HdrEncoderTarget -Force
+        }
     }
     if (Test-Path -LiteralPath $installationPlan.LayoutTarget -PathType Leaf) {
         Remove-GraphicsLayoutPatch -Path $installationPlan.LayoutTarget -VanillaSourcePath $installationPlan.LayoutSource | Out-Null
@@ -1621,9 +1670,9 @@ function Install-FrameGenNG {
         Remove-ConditionsPatch -Path $installationPlan.ConditionsTarget -VanillaSourcePath $installationPlan.ConditionsSource | Out-Null
     }
 
-    Assert-FrameGenNGInstallationPlan -Plan $installationPlan
+    Assert-BeamFGInstallationPlan -Plan $installationPlan
     $backupId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-    $dataRoot = Get-FrameGenNGDataRoot -UserRoot $userRoot
+    $dataRoot = Get-BeamFGDataRoot -UserRoot $userRoot
     $backupRoot = Join-Path $dataRoot "backups\$backupId"
     $redundantStatePath = Join-Path $backupRoot 'installation-state.json'
 
@@ -1637,7 +1686,7 @@ function Install-FrameGenNG {
     $hdrEncoderTarget = [string]$installationPlan.HdrEncoderTarget
     $settingsPath = [string]$installationPlan.SettingsPath
     if (-not $SkipRestorePoint) {
-        New-FrameGenNGRestorePoint -UserRoot $userRoot -Reason 'before-install' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
+        New-BeamFGRestorePoint -UserRoot $userRoot -Reason 'before-install' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
     }
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
 
@@ -1676,20 +1725,20 @@ function Install-FrameGenNG {
             $index++
         }
 
-        $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
+        $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
         $settingsState = @(
             [pscustomobject][ordered]@{ name = $script:SettingsEnabledKey; existed = $false; value = $null }
             [pscustomobject][ordered]@{ name = $script:SettingsMultiplierKey; existed = $false; value = $null }
         )
-        Set-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $false
-        Set-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value 2
+        Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $false
+        Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value 2
         Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
         Clear-BeamNGShaderCache -UserRoot $userRoot
 
         $state = [pscustomobject][ordered]@{
             schemaVersion = 4
             product = $script:ProductName
-            version = Get-FrameGenNGVersion
+            version = Get-BeamFGVersion
             installedAt = (Get-Date).ToString('o')
             gameRoot = $gameRootResolved
             userRoot = $userRoot
@@ -1708,7 +1757,7 @@ function Install-FrameGenNG {
         }
         Write-JsonFile -Value $state -Path $redundantStatePath -Depth 30
         Write-JsonFile -Value $state -Path $statePath -Depth 30
-        Invoke-FrameGenNGTechnicalBackupRetention -UserRoot $userRoot -ActiveBackupRoot $backupRoot
+        Invoke-BeamFGTechnicalBackupRetention -UserRoot $userRoot -ActiveBackupRoot $backupRoot
         return $state
     } catch {
         $installError = $_.Exception.Message
@@ -1720,7 +1769,7 @@ function Install-FrameGenNG {
                 Restore-TrackedTarget -Target $target -BackupRoot $backupRoot -AllowedRoots @($gameRootResolved, $userRoot) -GameRoot $gameRootResolved
             }
             if ($null -ne $settingsState -and (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
-                $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
+                $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
                 foreach ($entry in $settingsState) { Restore-SettingState -Settings $settings -State $entry }
                 Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
             }
@@ -1733,27 +1782,28 @@ function Install-FrameGenNG {
     }
 }
 
-function Uninstall-FrameGenNG {
+function Uninstall-BeamFG {
     [CmdletBinding()]
     param([string]$GameRoot, [string]$LauncherIni, [switch]$SkipRestorePoint)
 
     Assert-BeamNGClosed
-    $packageRoot = Get-FrameGenNGPackageRoot
+    $packageRoot = Get-BeamFGPackageRoot
     $gameRootResolved = Resolve-BeamNGGameRoot -GameRoot $GameRoot
     $userRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
-    $statePath = Get-FrameGenNGStatePath -UserRoot $userRoot
-    $stateRecord = Read-FrameGenNGState -UserRoot $userRoot -AllowBackup
+    $statePath = Get-BeamFGStatePath -UserRoot $userRoot
+    $stateRecord = Read-BeamFGState -UserRoot $userRoot -AllowBackup
     if ($null -eq $stateRecord) {
-        $residue = @(Get-FrameGenNGResidualItems -GameRoot $gameRootResolved -UserRoot $userRoot -PackageRoot $packageRoot)
+        $residue = @(Get-BeamFGResidualItems -GameRoot $gameRootResolved -UserRoot $userRoot -PackageRoot $packageRoot)
         if ($residue.Count -eq 0) {
-            throw 'No FrameGenNG installation state or leftover files were found.'
+            throw 'No Beam-FG installation state or leftover files were found.'
         }
         if (-not $SkipRestorePoint) {
-            New-FrameGenNGRestorePoint -UserRoot $userRoot -Reason 'before-uninstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
+            New-BeamFGRestorePoint -UserRoot $userRoot -Reason 'before-uninstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
         }
 
         $removedItems = [System.Collections.Generic.List[string]]::new()
         $gameBin = Join-Path $gameRootResolved 'Bin64'
+        $legacyDataRoot = Join-Path $userRoot 'FrameGenNG'
         foreach ($entry in $residue) {
             if ($entry.kind -in @('GameConfig', 'GameEngineConfig', 'GameRuntimeDir', 'GameEngineDir', 'GameNativeBinary', 'GameMfgConfig', 'GameMfgArtifact')) {
                 $targetPath = [string]$entry.path
@@ -1761,10 +1811,16 @@ function Uninstall-FrameGenNG {
                     Remove-Item -LiteralPath $targetPath -Recurse -Force
                     $removedItems.Add($targetPath)
                 }
+            } elseif ($entry.kind -eq 'LegacyState') {
+                $targetPath = [string]$entry.path
+                if ((Test-PathUnderRoot -Path $targetPath -Roots @($legacyDataRoot)) -and (Test-Path -LiteralPath $targetPath)) {
+                    Remove-Item -LiteralPath $targetPath -Force
+                    $removedItems.Add($targetPath)
+                }
             }
         }
 
-        Invoke-FrameGenNGPostUninstallScrub -UserRoot $userRoot -GameRoot $gameRootResolved
+        Invoke-BeamFGPostUninstallScrub -UserRoot $userRoot -GameRoot $gameRootResolved
         foreach ($entry in $residue) {
             if ($entry.kind -in @('UserUiLayout', 'UserUiConditions', 'UserSettings', 'UserHdrShader', 'UserLifecycleMod')) {
                 $removedItems.Add([string]$entry.path)
@@ -1784,19 +1840,20 @@ function Uninstall-FrameGenNG {
         }
     }
     $state = $stateRecord.state
-    if ([string]$state.product -ne $script:ProductName) { throw 'The installation state does not belong to FrameGenNG.' }
+    if ([string]$state.product -notin @($script:ProductName, $script:LegacyProductName)) { throw 'The installation state does not belong to Beam-FG.' }
     if ([System.IO.Path]::GetFullPath([string]$state.gameRoot).TrimEnd('\') -ne $gameRootResolved) {
         throw "The recorded installation belongs to a different BeamNG folder: $($state.gameRoot)"
     }
     $recordedUserRoot = [System.IO.Path]::GetFullPath([string]$state.userRoot).TrimEnd('\')
     if (-not $SkipRestorePoint) {
-        New-FrameGenNGRestorePoint -UserRoot $userRoot -Reason 'before-uninstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
+        New-BeamFGRestorePoint -UserRoot $userRoot -Reason 'before-uninstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
     }
 
-    $dataRoot = Get-FrameGenNGDataRoot -UserRoot $userRoot
+    $dataRoot = Get-BeamFGDataRoot -UserRoot $userRoot
+    $legacyDataRoot = Join-Path $userRoot 'FrameGenNG'
     $backupRoot = [System.IO.Path]::GetFullPath([string]$state.backupRoot).TrimEnd('\')
-    if (-not (Test-PathUnderRoot -Path $backupRoot -Roots @($dataRoot))) {
-        throw "The recorded backup folder is outside the FrameGenNG data folder: $backupRoot"
+    if (-not (Test-PathUnderRoot -Path $backupRoot -Roots @($dataRoot, $legacyDataRoot))) {
+        throw "The recorded backup folder is outside the Beam-FG data folder: $backupRoot"
     }
     Assert-TrackedTargetBackupsAvailable -Targets @($state.targets) -BackupRoot $backupRoot
 
@@ -1821,12 +1878,15 @@ function Uninstall-FrameGenNG {
         Restore-TrackedTarget -Target $target -BackupRoot $backupRoot -AllowedRoots $allowedRoots.ToArray() -RecoveryRoot $recoveryRoot -GameRoot $gameRootResolved
     }
 
-    $mfgPluginDestination = Join-Path $gameRootResolved 'Bin64\FrameGenNG\plugins\FrameGenNGMFG.asi'
+    $mfgPluginDestinations = @(
+        (Join-Path $gameRootResolved 'Bin64\Beam-FG\plugins\Beam-FGMFG.asi'),
+        (Join-Path $gameRootResolved 'Bin64\FrameGenNG\plugins\FrameGenNGMFG.asi')
+    )
     $installedMfgPlugin = @($state.targets | Where-Object {
-        [System.IO.Path]::GetFullPath([string]$_.destination).Equals(
-            [System.IO.Path]::GetFullPath($mfgPluginDestination),
-            [System.StringComparison]::OrdinalIgnoreCase
-        )
+        $targetDest = [System.IO.Path]::GetFullPath([string]$_.destination)
+        @($mfgPluginDestinations | Where-Object {
+            $targetDest.Equals([System.IO.Path]::GetFullPath($_), [System.StringComparison]::OrdinalIgnoreCase)
+        }).Count -gt 0
     }).Count -gt 0
     if ($installedMfgPlugin) {
         $gameBin = Join-Path $gameRootResolved 'Bin64'
@@ -1843,25 +1903,26 @@ function Uninstall-FrameGenNG {
     $settingsPath = [string]$state.settingsPath
     if ((Test-PathUnderRoot -Path $settingsPath -Roots $allowedRoots.ToArray()) -and
         (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
-        $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
+        $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
         foreach ($entry in @($state.settings)) { Restore-SettingState -Settings $settings -State $entry }
         Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
     }
 
-    Invoke-FrameGenNGPostUninstallScrub -UserRoot $userRoot -GameRoot $gameRootResolved
+    Invoke-BeamFGPostUninstallScrub -UserRoot $userRoot -GameRoot $gameRootResolved
     if (-not [string]::IsNullOrWhiteSpace($recordedUserRoot) -and
         $recordedUserRoot -ne $userRoot -and
         (Test-Path -LiteralPath $recordedUserRoot -PathType Container)) {
-        Invoke-FrameGenNGPostUninstallScrub -UserRoot $recordedUserRoot -GameRoot $gameRootResolved
+        Invoke-BeamFGPostUninstallScrub -UserRoot $recordedUserRoot -GameRoot $gameRootResolved
     }
     Clear-BeamNGShaderCache -UserRoot $userRoot
 
     $archiveState = Join-Path (Split-Path -Parent $statePath) ("uninstalled-state-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+    New-Item -ItemType Directory -Path (Split-Path -Parent $archiveState) -Force | Out-Null
     Copy-Item -LiteralPath ([string]$stateRecord.path) -Destination $archiveState -Force
     if (Test-Path -LiteralPath $statePath -PathType Leaf) { Remove-Item -LiteralPath $statePath -Force }
     $redundantStatePath = Join-Path $backupRoot 'installation-state.json'
     if (Test-Path -LiteralPath $redundantStatePath -PathType Leaf) { Remove-Item -LiteralPath $redundantStatePath -Force }
-    Invoke-FrameGenNGTechnicalBackupRetention -UserRoot $userRoot
+    Invoke-BeamFGTechnicalBackupRetention -UserRoot $userRoot
     return [pscustomobject][ordered]@{
         restored = $true
         residualCleanup = $false
@@ -1873,67 +1934,67 @@ function Uninstall-FrameGenNG {
     }
 }
 
-function Reinstall-FrameGenNG {
+function Reinstall-BeamFG {
     [CmdletBinding()]
     param([string]$GameRoot, [string]$LauncherIni)
 
     $gameRootResolved = Resolve-BeamNGGameRoot -GameRoot $GameRoot
     $userRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
-    $stateRecord = Read-FrameGenNGState -UserRoot $userRoot -AllowBackup
+    $stateRecord = Read-BeamFGState -UserRoot $userRoot -AllowBackup
     if ($null -eq $stateRecord) {
-        throw 'FrameGenNG is not installed. Use Install.'
+        throw 'Beam-FG is not installed. Use Install.'
     }
     $state = $stateRecord.state
     $profile = [string]$state.profile
     $settingsPath = [string]$state.settingsPath
-    $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
-    $enabled = if (Test-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) { [bool](Get-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
-    $multiplier = if (Test-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) { [int](Get-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
-    New-FrameGenNGRestorePoint -UserRoot $userRoot -Reason 'before-reinstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
-    Uninstall-FrameGenNG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -SkipRestorePoint | Out-Null
-    $installationState = Install-FrameGenNG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -Profile $profile -SkipRestorePoint
-    $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
-    Set-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $enabled
-    Set-FrameGenNGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value $multiplier
+    $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+    $enabled = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
+    $multiplier = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
+    New-BeamFGRestorePoint -UserRoot $userRoot -Reason 'before-reinstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
+    Uninstall-BeamFG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -SkipRestorePoint | Out-Null
+    $installationState = Install-BeamFG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -Profile $profile -SkipRestorePoint
+    $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+    Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $enabled
+    Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value $multiplier
     Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
     return $installationState
 }
 
-function Get-FrameGenNGStatus {
+function Get-BeamFGStatus {
     [CmdletBinding()]
     param([string]$GameRoot, [string]$LauncherIni)
 
-    $packageRoot = Get-FrameGenNGPackageRoot
+    $packageRoot = Get-BeamFGPackageRoot
     $gameRootResolved = Resolve-BeamNGGameRoot -GameRoot $GameRoot
     $userRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
-    $statePath = Get-FrameGenNGStatePath -UserRoot $userRoot
-    $stateRecord = Read-FrameGenNGState -UserRoot $userRoot -AllowBackup
+    $statePath = Get-BeamFGStatePath -UserRoot $userRoot
+    $stateRecord = Read-BeamFGState -UserRoot $userRoot -AllowBackup
     if ($null -eq $stateRecord) {
-        $residue = @(Get-FrameGenNGResidualItems -GameRoot $gameRootResolved -UserRoot $userRoot -PackageRoot $packageRoot)
+        $residue = @(Get-BeamFGResidualItems -GameRoot $gameRootResolved -UserRoot $userRoot -PackageRoot $packageRoot)
         $hasResidue = $residue.Count -gt 0
         return [pscustomobject][ordered]@{
             installed = $false
             hasResidue = $hasResidue
             residualItems = $residue
-            version = Get-FrameGenNGVersion
+            version = Get-BeamFGVersion
             gameRoot = $gameRootResolved
             userRoot = $userRoot
             message = if ($hasResidue) {
-                "Leftover FrameGenNG files or menu entries detected ($($residue.Count) item(s)). Select Uninstall to clean them up."
+                "Leftover Beam-FG files or menu entries detected ($($residue.Count) item(s)). Select Uninstall to clean them up."
             } else {
-                'FrameGenNG is not installed.'
+                'Beam-FG is not installed.'
             }
         }
     }
 
     $state = $stateRecord.state
-    $runtimeConfigReference = Join-Path (Get-FrameGenNGPackageRoot) 'payload\Bin64\FrameGenNG.ini'
+    $runtimeConfigReference = Join-Path (Get-BeamFGPackageRoot) 'payload\Bin64\Beam-FG.ini'
     $checks = foreach ($target in @($state.targets)) {
         $destination = [string]$target.destination
         $exists = Test-Path -LiteralPath $destination
         $currentHash = if ($exists) { Get-PathSha256 -Path $destination } else { $null }
         $isRuntimeConfig = [System.IO.Path]::GetFileName($destination).Equals(
-            'FrameGenNG.ini',
+            'Beam-FG.ini',
             [System.StringComparison]::OrdinalIgnoreCase
         )
         $hasInstalledFileRecords = $target.PSObject.Properties.Name -contains 'installedFiles' -and
@@ -1943,7 +2004,15 @@ function Get-FrameGenNGStatus {
         } elseif ($isRuntimeConfig -and (Test-Path -LiteralPath $runtimeConfigReference -PathType Leaf)) {
             Test-IniSemanticMatch -Path $destination -ReferencePath $runtimeConfigReference
         } elseif ([bool]$target.isDirectory -and $hasInstalledFileRecords) {
-            Test-InstalledDirectoryFiles -Path $destination -InstalledFiles $target.installedFiles
+            $normalizedDir = [System.IO.Path]::GetFullPath($destination).TrimEnd('\')
+            $nestedTargets = @(foreach ($otherTarget in @($state.targets)) {
+                $otherDest = [System.IO.Path]::GetFullPath([string]$otherTarget.destination).TrimEnd('\')
+                if ($otherDest.Length -gt $normalizedDir.Length -and
+                    $otherDest.StartsWith($normalizedDir + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $otherDest.Substring($normalizedDir.Length + 1).Replace('\', '/')
+                }
+            })
+            Test-InstalledDirectoryFiles -Path $destination -InstalledFiles $target.installedFiles -ExcludedRelativePaths $nestedTargets
         } else {
             $currentHash -eq [string]$target.installedSha256
         }
@@ -1967,21 +2036,21 @@ function Get-FrameGenNGStatus {
         checks = @($checks)
         statePath = $statePath
         stateRecoveredFromBackup = [bool]$stateRecord.recovered
-        actionRequired = if ([bool]$stateRecord.recovered) { 'Reinstall FrameGenNG to recreate the primary installation state.' } else { $null }
+        actionRequired = if ([bool]$stateRecord.recovered) { 'Reinstall Beam-FG to recreate the primary installation state.' } else { $null }
     }
 }
 
 Export-ModuleMember -Function @(
-    'Install-FrameGenNG',
-    'Uninstall-FrameGenNG',
-    'Reinstall-FrameGenNG',
-    'Get-FrameGenNGStatus',
+    'Install-BeamFG',
+    'Uninstall-BeamFG',
+    'Reinstall-BeamFG',
+    'Get-BeamFGStatus',
     'Resolve-BeamNGGameRoot',
     'Resolve-BeamNGUserRoot',
-    'Get-FrameGenNGProfile',
-    'Get-FrameGenNGVersion',
-    'Get-FrameGenNGRestorePoints',
-    'New-FrameGenNGRestorePoint',
-    'Remove-FrameGenNGRestorePoint'
+    'Get-BeamFGProfile',
+    'Get-BeamFGVersion',
+    'Get-BeamFGRestorePoints',
+    'New-BeamFGRestorePoint',
+    'Remove-BeamFGRestorePoint'
 )
 

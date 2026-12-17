@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/DllNames.h b/FrameGenNGEngine/DllNames.h
+diff --git a/BeamFGEngine/DllNames.h b/BeamFGEngine/DllNames.h
 index da9bfb3..054a676 100644
---- a/FrameGenNGEngine/DllNames.h
-+++ b/FrameGenNGEngine/DllNames.h
+--- a/BeamFGEngine/DllNames.h
++++ b/BeamFGEngine/DllNames.h
 @@ -146,7 +146,7 @@ DEFINE_NAME_VECTORS(ffxDx12Upscaler, "amd_fidelityfx_upscaler_dx12");
  DEFINE_NAME_VECTORS(ffxDx12FG, "amd_fidelityfx_framegeneration_dx12");
  DEFINE_NAME_VECTORS(ffxDx12Denoiser, "amd_fidelityfx_denoiser_dx12");
@@ -11,10 +11,10 @@ index da9bfb3..054a676 100644
  DEFINE_NAME_VECTORS(uell, "main");
  
  inline static bool CompareFileName(std::string* first, std::string* second)
-diff --git a/FrameGenNGEngine/framegen/IFGFeature_Vk.h b/FrameGenNGEngine/framegen/IFGFeature_Vk.h
+diff --git a/BeamFGEngine/framegen/IFGFeature_Vk.h b/BeamFGEngine/framegen/IFGFeature_Vk.h
 index 3242fd2..c17daa3 100644
---- a/FrameGenNGEngine/framegen/IFGFeature_Vk.h
-+++ b/FrameGenNGEngine/framegen/IFGFeature_Vk.h
+--- a/BeamFGEngine/framegen/IFGFeature_Vk.h
++++ b/BeamFGEngine/framegen/IFGFeature_Vk.h
 @@ -143,6 +143,10 @@ class IFGFeature_Vk : public virtual IFGFeature
  
      virtual void EvaluateState(FG_Constants& fgConstants) = 0;
@@ -26,10 +26,10 @@ index 3242fd2..c17daa3 100644
      bool SetResource(VkFGResource* inputResource);
  
      // Removes the current frame's UI copy from its hudless copy, for games blending a UI texture on the frame
-diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.cpp b/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.cpp
+diff --git a/BeamFGEngine/framegen/ffx/FSRFG_Vk.cpp b/BeamFGEngine/framegen/ffx/FSRFG_Vk.cpp
 index 15d9779..2611ff1 100644
---- a/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.cpp
-+++ b/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.cpp
+--- a/BeamFGEngine/framegen/ffx/FSRFG_Vk.cpp
++++ b/BeamFGEngine/framegen/ffx/FSRFG_Vk.cpp
 @@ -193,13 +193,6 @@ bool FSRFG_Vk::CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR*
          return false;
      }
@@ -120,10 +120,10 @@ index 15d9779..2611ff1 100644
      if (config->FGDebugView.value_or_default())
          fgConfig.flags |= FFX_FRAMEGENERATION_FLAG_DRAW_DEBUG_VIEW;
  
-diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.h b/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.h
+diff --git a/BeamFGEngine/framegen/ffx/FSRFG_Vk.h b/BeamFGEngine/framegen/ffx/FSRFG_Vk.h
 index 258c662..d25007c 100644
---- a/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.h
-+++ b/FrameGenNGEngine/framegen/ffx/FSRFG_Vk.h
+--- a/BeamFGEngine/framegen/ffx/FSRFG_Vk.h
++++ b/BeamFGEngine/framegen/ffx/FSRFG_Vk.h
 @@ -5,7 +5,7 @@
  #include <shaders/hud_copy/HudCopy_Vk.h>
  #include <shaders/hudless_compare_compute/HCC_Vk.h>
@@ -165,10 +165,10 @@ index 258c662..d25007c 100644
  
      FSRFG_Vk();
      ~FSRFG_Vk();
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
 index 0d37696..2330811 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
 @@ -52,16 +52,18 @@ constexpr char BeamNGFGEnabledKey[] = "BeamNGFrameGenerationEnabled";
  constexpr char BeamNGFGMultiplierKey[] = "BeamNGFrameGenerationMultiplier";
  constexpr char BeamNGUpscalerKey[] = "GraphicAntialiasType";
@@ -390,10 +390,10 @@ index 0d37696..2330811 100644
  
      _lastPresentFlags = Flags;
  
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.h b/FrameGenNGEngine/hooks/FG_Hooks.h
+diff --git a/BeamFGEngine/hooks/FG_Hooks.h b/BeamFGEngine/hooks/FG_Hooks.h
 index d35db8f..58d284d 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.h
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.h
+--- a/BeamFGEngine/hooks/FG_Hooks.h
++++ b/BeamFGEngine/hooks/FG_Hooks.h
 @@ -11,6 +11,10 @@ class FGHooks
      // renderer copies Config into its active state.
      static void ConfigureBeamNGFrameGeneration();
@@ -405,10 +405,10 @@ index d35db8f..58d284d 100644
      static HRESULT CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI_SWAP_CHAIN_DESC* pDesc,
                                     IDXGISwapChain** ppSwapChain);
  
-diff --git a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/Vulkan_Hooks.cpp b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 index c9dcb80..c070135 100644
---- a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+--- a/BeamFGEngine/hooks/Vulkan_Hooks.cpp
++++ b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 @@ -1,6 +1,8 @@
  #include "pch.h"
 +#include <nvsdk_ngx_vk.h>
@@ -466,20 +466,20 @@ index c9dcb80..c070135 100644
      }
  
      LOG_FUNC_RESULT(result);
-diff --git a/FrameGenNGEngine/inputs/NVNGX_DLSS.h b/FrameGenNGEngine/inputs/NVNGX_DLSS.h
+diff --git a/BeamFGEngine/inputs/NVNGX_DLSS.h b/BeamFGEngine/inputs/NVNGX_DLSS.h
 index 8238108..6fc7ebb 100644
---- a/FrameGenNGEngine/inputs/NVNGX_DLSS.h
-+++ b/FrameGenNGEngine/inputs/NVNGX_DLSS.h
+--- a/BeamFGEngine/inputs/NVNGX_DLSS.h
++++ b/BeamFGEngine/inputs/NVNGX_DLSS.h
 @@ -7,3 +7,5 @@ template <typename FeatureType> struct ContextData
      int changeBackendCounter = 0;
      UINT64 lastEvalFrame = 0;
  };
 +
 +void ReleaseBeamNGVulkanUpscalersBeforeShutdown();
-diff --git a/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp b/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
+diff --git a/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp b/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
 index 2ac7d00..db9930f 100644
---- a/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
-+++ b/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
+--- a/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
++++ b/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
 @@ -28,6 +28,26 @@ static bool shutdown = false;
  static bool _skipInit = false;
  static wchar_t const** paths;
@@ -507,10 +507,10 @@ index 2ac7d00..db9930f 100644
  class ScopedInitVk
  {
    private:
-diff --git a/FrameGenNGEngine/proxies/FfxApi_Proxy.h b/FrameGenNGEngine/proxies/FfxApi_Proxy.h
+diff --git a/BeamFGEngine/proxies/FfxApi_Proxy.h b/BeamFGEngine/proxies/FfxApi_Proxy.h
 index cc10ae9..1ba15fb 100644
---- a/FrameGenNGEngine/proxies/FfxApi_Proxy.h
-+++ b/FrameGenNGEngine/proxies/FfxApi_Proxy.h
+--- a/BeamFGEngine/proxies/FfxApi_Proxy.h
++++ b/BeamFGEngine/proxies/FfxApi_Proxy.h
 @@ -1590,8 +1590,10 @@ class FfxApiProxy
  
          if (main_vk.dll == nullptr)

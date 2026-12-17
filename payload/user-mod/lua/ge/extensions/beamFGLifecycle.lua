@@ -1,6 +1,6 @@
 local M = {}
 
-local logTag = "FrameGenNG"
+local logTag = "Beam-FG"
 local shutdownSignalPath = "/temp/frame_generation_shutdown.signal"
 
 local function clearStaleSignal()

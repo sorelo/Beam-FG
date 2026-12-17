@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.h b/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
+diff --git a/BeamFGEngine/hudfix/Hudfix_Dx12.h b/BeamFGEngine/hudfix/Hudfix_Dx12.h
 index eb4b37a..63f1d6f 100644
---- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
-+++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.h
+--- a/BeamFGEngine/hudfix/Hudfix_Dx12.h
++++ b/BeamFGEngine/hudfix/Hudfix_Dx12.h
 @@ -137,6 +137,8 @@ class Hudfix_Dx12
                                  bool ignoreBlocked = false);
  
@@ -11,10 +11,10 @@ index eb4b37a..63f1d6f 100644
  
      static void RemoveResourceFromTracking(ID3D12Resource* resource);
  
-diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+diff --git a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 index e20c6ff..12d216c 100644
---- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
-+++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+--- a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 @@ -95,6 +95,18 @@ inline static bool CompareResourceFormats(DXGI_FORMAT sc, DXGI_FORMAT hudless)
      return scGroup >= 0 && scGroup == hudlessGroup;
  }
@@ -46,10 +46,10 @@ index e20c6ff..12d216c 100644
      if (_skipTracking.load(std::memory_order_acquire))
      {
          // LOG_TRACK("_skipHudlessChecks");
-diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
+diff --git a/BeamFGEngine/resource_tracking/ResTrack_dx12.h b/BeamFGEngine/resource_tracking/ResTrack_dx12.h
 index 5ed84d6..f7e5814 100644
---- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
-+++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.h
+--- a/BeamFGEngine/resource_tracking/ResTrack_dx12.h
++++ b/BeamFGEngine/resource_tracking/ResTrack_dx12.h
 @@ -672,6 +672,8 @@ class ResTrack_Dx12
                                       D3D12_CPU_DESCRIPTOR_HANDLE* pRenderTargetDescriptors,
                                       BOOL RTsSingleHandleToDescriptorRange,
@@ -59,10 +59,10 @@ index 5ed84d6..f7e5814 100644
      static void hkSetComputeRootDescriptorTable(ID3D12GraphicsCommandList* This, UINT RootParameterIndex,
                                                  D3D12_GPU_DESCRIPTOR_HANDLE BaseDescriptor);
      static HRESULT hkReset(ID3D12GraphicsCommandList* This, ID3D12CommandAllocator* pAllocator,
-diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+diff --git a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 index 7f4a981..34060f4 100644
---- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
-+++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+--- a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 @@ -86,6 +86,8 @@ typedef void(STDMETHODCALLTYPE* PFN_Dispatch)(ID3D12GraphicsCommandList* This, U
  typedef HRESULT(STDMETHODCALLTYPE* PFN_Reset)(ID3D12GraphicsCommandList* This, ID3D12CommandAllocator* pAllocator,
                                                ID3D12PipelineState* pInitialState);

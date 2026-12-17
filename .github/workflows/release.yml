@@ -1,4 +1,4 @@
-name: Publish FrameGenNG release
+name: Publish Beam-FG release
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: framegenng-release-${{ inputs.version || github.ref_name }}
+  group: beam-fg-release-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -61,10 +61,10 @@ jobs:
       - name: Store release assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: FrameGenNG-v${{ steps.release_metadata.outputs.version }}
+          name: Beam-FG-v${{ steps.release_metadata.outputs.version }}
           path: |
-            dist/FrameGenNG-v${{ steps.release_metadata.outputs.version }}.zip
-            dist/FrameGenNG-v${{ steps.release_metadata.outputs.version }}.zip.sha256
+            dist/Beam-FG-v${{ steps.release_metadata.outputs.version }}.zip
+            dist/Beam-FG-v${{ steps.release_metadata.outputs.version }}.zip.sha256
           if-no-files-found: error
           retention-days: 1
 
@@ -78,7 +78,7 @@ jobs:
       - name: Retrieve release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: FrameGenNG-v${{ needs.build.outputs.version }}
+          name: Beam-FG-v${{ needs.build.outputs.version }}
           path: dist
 
       - name: Publish GitHub Release
@@ -88,25 +88,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          $zipPath = "dist/FrameGenNG-v$env:RELEASE_VERSION.zip"
+          $zipPath = "dist/Beam-FG-v$env:RELEASE_VERSION.zip"
           $checksumPath = "$zipPath.sha256"
           $checksumLine = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
-          if ($checksumLine -notmatch '^([0-9a-f]{64})\s+FrameGenNG-v[^\s]+\.zip$') {
+          if ($checksumLine -notmatch '^([0-9a-f]{64})\s+Beam-FG-v[^\s]+\.zip$') {
             throw "Invalid SHA-256 file: $checksumPath"
           }
 
           $checksum = $Matches[1]
           $releaseNotes = @(
-            "SHA-256: ``$checksum`` — ``FrameGenNG-v$env:RELEASE_VERSION.zip``",
+            "SHA-256: ``$checksum`` — ``Beam-FG-v$env:RELEASE_VERSION.zip``",
             '',
-            'Before installing FrameGenNG, please read the [installation, update, repair, and removal instructions](https://github.com/sorelo/Beam-FG#readme).'
+            'Before installing Beam-FG, please read the [installation, update, repair, and removal instructions](https://github.com/sorelo/Beam-FG#readme).'
           ) -join "`n"
           $arguments = @(
             'release', 'create', "v$env:RELEASE_VERSION",
             $zipPath,
             $checksumPath,
             '--target', $env:GITHUB_SHA,
-            '--title', "FrameGenNG v$env:RELEASE_VERSION",
+            '--title', "Beam-FG v$env:RELEASE_VERSION",
             '--notes', $releaseNotes
           )
           & gh @arguments

@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/Vulkan_Hooks.cpp b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 index d790b65..b008625 100644
---- a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+--- a/BeamFGEngine/hooks/Vulkan_Hooks.cpp
++++ b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 @@ -327,16 +327,38 @@ static void DisableUnsupportedBeamNGVulkanFrameGeneration()
      auto* config = Config::Instance();
      if (config->IsFGEnabled())
@@ -91,9 +91,9 @@ index d790b65..b008625 100644
      {
          ScopedFGCall fgCall {};
 
-diff --git a/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp b/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
---- a/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
-+++ b/FrameGenNGEngine/inputs/NVNGX_DLSS_Vk.cpp
+diff --git a/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp b/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
+--- a/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
++++ b/BeamFGEngine/inputs/NVNGX_DLSS_Vk.cpp
 @@ -7,6 +7,7 @@
  #include "NVNGX_DLSS.h"
  #include <framegen/nvngx/Nvngx_FG.h>

@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
 index 22fe99f..459cf69 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
 @@ -14,7 +14,9 @@
  #include <hudfix/Hudfix_Dx12.h>
  #include <resource_tracking/ResTrack_Dx12.h>
@@ -233,10 +233,10 @@ index 22fe99f..459cf69 100644
          }
      }
      else
-diff --git a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+diff --git a/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp b/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
 index 98cd55e..5f69144 100644
---- a/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
-+++ b/FrameGenNGEngine/hooks/DxgiFactory_WrappedCalls.cpp
+--- a/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
++++ b/BeamFGEngine/hooks/DxgiFactory_WrappedCalls.cpp
 @@ -274,6 +274,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChain(IDXGIFactory* realFactory, Wrap
  
                      LOG_INFO("Captured D3D12 device from command queue: {:X}", (UINT64) device);
@@ -277,10 +277,10 @@ index 98cd55e..5f69144 100644
      }
      else
      {
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 index 4534e83..07a35ad 100644
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 @@ -11,6 +11,7 @@
  #include <resource_tracking/ResTrack_dx12.h>
  
@@ -336,10 +336,10 @@ index 4534e83..07a35ad 100644
  
      if (Config::Instance()->FGUseMutexForSwapchain.value_or_default())
      {
-diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+diff --git a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 index 12eef0c..e20c6ff 100644
---- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
-+++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+--- a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 @@ -156,6 +156,9 @@ bool Hudfix_Dx12::CreateBufferResource(ID3D12Device* InDevice, ResourceInfo* InS
  
      D3D12_RESOURCE_DESC texDesc = InSource->buffer->GetDesc();

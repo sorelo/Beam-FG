@@ -5,10 +5,10 @@ Set shell = CreateObject("WScript.Shell")
 Set fileSystem = CreateObject("Scripting.FileSystemObject")
 
 packageRoot = fileSystem.GetParentFolderName(WScript.ScriptFullName)
-managerScript = fileSystem.BuildPath(packageRoot, "manager\FrameGenNG-Manager.ps1")
+managerScript = fileSystem.BuildPath(packageRoot, "manager\Beam-FG-Manager.ps1")
 
 If Not fileSystem.FileExists(managerScript) Then
-    MsgBox "FrameGenNG Manager could not find:" & vbCrLf & managerScript, vbCritical, "FrameGenNG"
+    MsgBox "Beam-FG Manager could not find:" & vbCrLf & managerScript, vbCritical, "Beam-FG"
     WScript.Quit 1
 End If
 

@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-title FrameGenNG Native Test Build
+title Beam-FG Native Test Build
 set "REPO_ROOT=%~dp0"
 set "BUILD_SCRIPT=%REPO_ROOT%scripts\build-native-release.ps1"
 
@@ -18,7 +18,7 @@ set "BUILD_EXIT_CODE=%ERRORLEVEL%"
 
 echo.
 if not "%BUILD_EXIT_CODE%"=="0" (
-    echo FrameGenNG test build failed. Review the error above.
+    echo Beam-FG test build failed. Review the error above.
     pause
     exit /b %BUILD_EXIT_CODE%
 )

@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-FrameGenNGManagerLayout {
+function Get-BeamFGManagerLayout {
     param(
         [Parameter(Mandatory)][int]$StatusHeight,
         [bool]$Expanded = $false
@@ -27,7 +27,7 @@ function Get-FrameGenNGManagerLayout {
     }
 }
 
-function New-FrameGenNGDialog {
+function New-BeamFGDialog {
     param(
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][int]$Width,
@@ -50,7 +50,7 @@ function New-FrameGenNGDialog {
     return $dialog
 }
 
-function New-FrameGenNGButton {
+function New-BeamFGButton {
     param(
         [Parameter(Mandatory)][string]$Text,
         [Parameter(Mandatory)][int]$X,
@@ -79,7 +79,7 @@ function New-FrameGenNGButton {
 }
 
 Export-ModuleMember -Function @(
-    'Get-FrameGenNGManagerLayout',
-    'New-FrameGenNGDialog',
-    'New-FrameGenNGButton'
+    'Get-BeamFGManagerLayout',
+    'New-BeamFGDialog',
+    'New-BeamFGButton'
 )

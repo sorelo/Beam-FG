@@ -1,8 +1,8 @@
-diff --git a/FrameGenNGEngine/inputs/FG/NativeUpscalerInput_Dx12.h b/FrameGenNGEngine/inputs/FG/NativeUpscalerInput_Dx12.h
+diff --git a/BeamFGEngine/inputs/FG/NativeUpscalerInput_Dx12.h b/BeamFGEngine/inputs/FG/NativeUpscalerInput_Dx12.h
 new file mode 100644
 index 0000000..3c91492
 --- /dev/null
-+++ b/FrameGenNGEngine/inputs/FG/NativeUpscalerInput_Dx12.h
++++ b/BeamFGEngine/inputs/FG/NativeUpscalerInput_Dx12.h
 @@ -0,0 +1,50 @@
 +#pragma once
 +
@@ -54,10 +54,10 @@ index 0000000..3c91492
 +    feature_version Version() override { return _version; }
 +    Upscaler GetUpscalerType() const override { return _upscaler; }
 +};
-diff --git a/FrameGenNGEngine/inputs/FSR3_Dx12.cpp b/FrameGenNGEngine/inputs/FSR3_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FSR3_Dx12.cpp b/BeamFGEngine/inputs/FSR3_Dx12.cpp
 index 480cedf..4a243f3 100644
---- a/FrameGenNGEngine/inputs/FSR3_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FSR3_Dx12.cpp
+--- a/BeamFGEngine/inputs/FSR3_Dx12.cpp
++++ b/BeamFGEngine/inputs/FSR3_Dx12.cpp
 @@ -6,6 +6,8 @@
  
  #include "resource.h"
@@ -504,10 +504,10 @@ index 480cedf..4a243f3 100644
  
      auto cdResult = o_ffxFsr3UpscalerContextDestroy_Dx12(pContext);
      LOG_INFO("result: {:X}", (UINT) cdResult);
-diff --git a/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp b/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp b/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
 index 0bf795a..5104d0f 100644
---- a/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FfxApiExe_Dx12.cpp
+--- a/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
++++ b/BeamFGEngine/inputs/FfxApiExe_Dx12.cpp
 @@ -5,6 +5,8 @@
  
  #include "resource.h"
@@ -680,10 +680,10 @@ index 0bf795a..5104d0f 100644
  }
  
  void HookFfxExeInputs()
-diff --git a/FrameGenNGEngine/inputs/XeSS_Common.cpp b/FrameGenNGEngine/inputs/XeSS_Common.cpp
+diff --git a/BeamFGEngine/inputs/XeSS_Common.cpp b/BeamFGEngine/inputs/XeSS_Common.cpp
 index 05d7fe3..0e7ae11 100644
---- a/FrameGenNGEngine/inputs/XeSS_Common.cpp
-+++ b/FrameGenNGEngine/inputs/XeSS_Common.cpp
+--- a/BeamFGEngine/inputs/XeSS_Common.cpp
++++ b/BeamFGEngine/inputs/XeSS_Common.cpp
 @@ -125,6 +125,15 @@ xess_result_t hk_xessDestroyContext(xess_context_handle_t hContext)
  {
      LOG_DEBUG("hContext: {}", (size_t) hContext);
@@ -700,10 +700,10 @@ index 05d7fe3..0e7ae11 100644
      if (!_contexts.contains(hContext))
          return XESS_RESULT_ERROR_INVALID_CONTEXT;
  
-diff --git a/FrameGenNGEngine/inputs/XeSS_Dx12.cpp b/FrameGenNGEngine/inputs/XeSS_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/XeSS_Dx12.cpp b/BeamFGEngine/inputs/XeSS_Dx12.cpp
 index ce4dd14..aedf6f9 100644
---- a/FrameGenNGEngine/inputs/XeSS_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/XeSS_Dx12.cpp
+--- a/BeamFGEngine/inputs/XeSS_Dx12.cpp
++++ b/BeamFGEngine/inputs/XeSS_Dx12.cpp
 @@ -2,25 +2,28 @@
  #include "XeSS_Dx12.h"
  
@@ -854,10 +854,10 @@ index ce4dd14..aedf6f9 100644
  }
  
  xess_result_t hk_xessD3D12GetInitParams(xess_context_handle_t hContext, xess_d3d12_init_params_t* pInitParams)
-diff --git a/FrameGenNGEngine/inputs/XeSS_Dx12.h b/FrameGenNGEngine/inputs/XeSS_Dx12.h
+diff --git a/BeamFGEngine/inputs/XeSS_Dx12.h b/BeamFGEngine/inputs/XeSS_Dx12.h
 index b8d3315..91eefbe 100644
---- a/FrameGenNGEngine/inputs/XeSS_Dx12.h
-+++ b/FrameGenNGEngine/inputs/XeSS_Dx12.h
+--- a/BeamFGEngine/inputs/XeSS_Dx12.h
++++ b/BeamFGEngine/inputs/XeSS_Dx12.h
 @@ -17,3 +17,4 @@ xess_result_t hk_xessD3D12GetInitParams(xess_context_handle_t hContext, xess_d3d
  xess_result_t hk_xessD3D12GetResourcesToDump(xess_context_handle_t hContext,
                                               xess_resources_to_dump_t** pResourcesToDump);

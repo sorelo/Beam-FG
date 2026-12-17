@@ -1,4 +1,4 @@
-function ConvertFrom-FrameGenNGJsonFile {
+function ConvertFrom-BeamFGJsonFile {
     param([Parameter(Mandatory)][string]$Path)
 
     Add-Type -AssemblyName System.Web.Extensions
@@ -8,7 +8,7 @@ function ConvertFrom-FrameGenNGJsonFile {
     return $serializer.DeserializeObject([System.IO.File]::ReadAllText($Path))
 }
 
-function Test-FrameGenNGJsonProperty {
+function Test-BeamFGJsonProperty {
     param(
         [Parameter(Mandatory)]$Object,
         [Parameter(Mandatory)][string]$Name
@@ -20,7 +20,7 @@ function Test-FrameGenNGJsonProperty {
     return $Object.PSObject.Properties.Name -ccontains $Name
 }
 
-function Get-FrameGenNGJsonProperty {
+function Get-BeamFGJsonProperty {
     param(
         [Parameter(Mandatory)]$Object,
         [Parameter(Mandatory)][string]$Name
@@ -32,7 +32,7 @@ function Get-FrameGenNGJsonProperty {
     return $Object.PSObject.Properties[$Name].Value
 }
 
-function Set-FrameGenNGJsonProperty {
+function Set-BeamFGJsonProperty {
     param(
         [Parameter(Mandatory)]$Object,
         [Parameter(Mandatory)][string]$Name,
@@ -46,7 +46,7 @@ function Set-FrameGenNGJsonProperty {
     $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
 }
 
-function Remove-FrameGenNGJsonProperty {
+function Remove-BeamFGJsonProperty {
     param(
         [Parameter(Mandatory)]$Object,
         [Parameter(Mandatory)][string]$Name

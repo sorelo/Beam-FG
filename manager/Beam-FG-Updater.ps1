@@ -7,7 +7,7 @@ $script:FileMoveAttemptLimit = 20
 $script:RetryDelayMilliseconds = 250
 $script:ManagerExitAttemptLimit = 120
 
-. (Join-Path $PSScriptRoot 'Core\FrameGenNG.Json.ps1')
+. (Join-Path $PSScriptRoot 'Core\Beam-FG.Json.ps1')
 
 function Write-UpdateLog {
     param([Parameter(Mandatory)][string]$Message)
@@ -22,12 +22,12 @@ function Sync-NativeDiagnosticPreference {
         [Parameter(Mandatory)][string]$UserRoot
     )
 
-    $diagnosticsModule = Join-Path $PackageRoot 'manager\FrameGenNG.Diagnostics.psm1'
+    $diagnosticsModule = Join-Path $PackageRoot 'manager\Beam-FG.Diagnostics.psm1'
     if (-not (Test-Path -LiteralPath $diagnosticsModule -PathType Leaf)) { return }
     Import-Module $diagnosticsModule -Force
-    if ($null -eq (Get-Command Set-FrameGenNGNativeDiagnosticLogging -ErrorAction SilentlyContinue)) { return }
-    $settings = Get-FrameGenNGManagerSettings -UserRoot $UserRoot
-    Set-FrameGenNGNativeDiagnosticLogging -GameRoot $GameRoot -Enabled ([bool]$settings.advancedDiagnostics) | Out-Null
+    if ($null -eq (Get-Command Set-BeamFGNativeDiagnosticLogging -ErrorAction SilentlyContinue)) { return }
+    $settings = Get-BeamFGManagerSettings -UserRoot $UserRoot
+    Set-BeamFGNativeDiagnosticLogging -GameRoot $GameRoot -Enabled ([bool]$settings.advancedDiagnostics) | Out-Null
 }
 
 function Test-PathInsideRoot {
@@ -73,12 +73,12 @@ function Set-PreservedFrameGenerationSettings {
     if (-not [bool]$Snapshot.available) { return }
     $settingsPath = [string]$Snapshot.path
     if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { throw "Settings file is missing after update: $settingsPath" }
-    $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
+    $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
     if ([bool]$Snapshot.enabledExists) {
-        Set-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled' -Value ([bool]$Snapshot.enabled)
+        Set-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled' -Value ([bool]$Snapshot.enabled)
     }
     if ([bool]$Snapshot.multiplierExists) {
-        Set-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier' -Value ([int]$Snapshot.multiplier)
+        Set-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier' -Value ([int]$Snapshot.multiplier)
     }
     $json = $settings | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($settingsPath, $json, [System.Text.UTF8Encoding]::new($false))
@@ -135,42 +135,42 @@ try {
     Write-UpdateLog -Message "Starting $operation transaction to v$($script:Request.expectedVersion)."
     if (-not (Test-PathInsideRoot -Path $packageRoot -Root $gameRoot)) { throw 'The package folder is outside the BeamNG root.' }
     if (-not (Test-PathInsideRoot -Path $stagedPackageRoot -Root $userRoot)) { throw 'The staged package is outside the BeamNG user folder.' }
-    if ((Split-Path -Leaf $packageRoot) -ne 'FrameGenNG') { throw 'The active package folder must be named FrameGenNG.' }
-    if ((Split-Path -Leaf $stagedPackageRoot) -ne 'FrameGenNG') { throw 'The staged package folder must be named FrameGenNG.' }
+    if ((Split-Path -Leaf $packageRoot) -ne 'Beam-FG') { throw 'The active package folder must be named Beam-FG.' }
+    if ((Split-Path -Leaf $stagedPackageRoot) -ne 'Beam-FG') { throw 'The staged package folder must be named Beam-FG.' }
     foreach ($required in @(
-        (Join-Path $packageRoot 'manager\FrameGenNG.Core.psm1'),
-        (Join-Path $stagedPackageRoot 'manager\FrameGenNG.Core.psm1'),
+        (Join-Path $packageRoot 'manager\Beam-FG.Core.psm1'),
+        (Join-Path $stagedPackageRoot 'manager\Beam-FG.Core.psm1'),
         (Join-Path $stagedPackageRoot 'VERSION')
     )) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required update file not found: $required" }
     }
     $stagedVersion = (Get-Content -LiteralPath (Join-Path $stagedPackageRoot 'VERSION') -Raw).Trim()
     if ($stagedVersion -ne [string]$script:Request.expectedVersion) { throw "Staged version $stagedVersion does not match the requested version." }
-    $stagedUpdateModule = Import-Module (Join-Path $stagedPackageRoot 'manager\FrameGenNG.Update.psm1') -Force -PassThru
-    & "$($stagedUpdateModule.Name)\Assert-FrameGenNGStagedPackage" -PackageRoot $stagedPackageRoot -ExpectedVersion $stagedVersion
+    $stagedUpdateModule = Import-Module (Join-Path $stagedPackageRoot 'manager\Beam-FG.Update.psm1') -Force -PassThru
+    & "$($stagedUpdateModule.Name)\Assert-BeamFGStagedPackage" -PackageRoot $stagedPackageRoot -ExpectedVersion $stagedVersion
     Remove-Module $stagedUpdateModule.Name -Force -ErrorAction SilentlyContinue
 
     Wait-ForManagerExit -ProcessId ([int]$script:Request.managerProcessId)
 
-    $oldCorePath = Join-Path $packageRoot 'manager\FrameGenNG.Core.psm1'
+    $oldCorePath = Join-Path $packageRoot 'manager\Beam-FG.Core.psm1'
     Import-Module $oldCorePath -Force
-    $oldVersion = Get-FrameGenNGVersion
-    $status = Get-FrameGenNGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
+    $oldVersion = Get-BeamFGVersion
+    $status = Get-BeamFGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
     $wasInstalled = [bool]$status.installed
     if ($wasInstalled) {
         $state = Get-Content -LiteralPath ([string]$status.statePath) -Raw | ConvertFrom-Json
         $profile = [string]$state.profile
         $settingsPath = [string]$state.settingsPath
-        $settings = ConvertFrom-FrameGenNGJsonFile -Path $settingsPath
-        $enabledExists = Test-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled'
-        $multiplierExists = Test-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier'
+        $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+        $enabledExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled'
+        $multiplierExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier'
         $settingsSnapshot = [pscustomobject]@{
             available = $true
             path = $settingsPath
             enabledExists = $enabledExists
-            enabled = if ($enabledExists) { [bool](Get-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled') } else { $false }
+            enabled = if ($enabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled') } else { $false }
             multiplierExists = $multiplierExists
-            multiplier = if ($multiplierExists) { [int](Get-FrameGenNGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier') } else { 2 }
+            multiplier = if ($multiplierExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier') } else { 2 }
         }
     }
 
@@ -179,37 +179,37 @@ try {
     $desiredSettings = if ($script:Request.PSObject.Properties.Name -contains 'targetSettings' -and $null -ne $script:Request.targetSettings) { $script:Request.targetSettings } else { $settingsSnapshot }
 
     $restoreReason = if ($operation -eq 'restore') { 'before-restore' } else { 'before-update' }
-    New-FrameGenNGRestorePoint -UserRoot $userRoot -Reason $restoreReason -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) | Out-Null
+    New-BeamFGRestorePoint -UserRoot $userRoot -Reason $restoreReason -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) | Out-Null
     Write-UpdateLog -Message "Created a durable $restoreReason restore point."
 
-    $backupParent = Join-Path $userRoot ('FrameGenNG\package-backups\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + "-v$oldVersion-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $backupParent = Join-Path $userRoot ('Beam-FG\package-backups\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + "-v$oldVersion-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $backupParent -Force | Out-Null
     Copy-Item -LiteralPath $packageRoot -Destination $backupParent -Recurse -Force
-    $packageBackupRoot = Join-Path $backupParent 'FrameGenNG'
+    $packageBackupRoot = Join-Path $backupParent 'Beam-FG'
     Write-UpdateLog -Message "Package backup created at $packageBackupRoot."
 
-    Remove-Module FrameGenNG.Core -Force -ErrorAction SilentlyContinue
+    Remove-Module Beam-FG.Core -Force -ErrorAction SilentlyContinue
 
-    $stagedCorePath = Join-Path $stagedPackageRoot 'manager\FrameGenNG.Core.psm1'
+    $stagedCorePath = Join-Path $stagedPackageRoot 'manager\Beam-FG.Core.psm1'
     Import-Module $stagedCorePath -Force
     if ($wasInstalled) {
-        Uninstall-FrameGenNG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -SkipRestorePoint | Out-Null
+        Uninstall-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -SkipRestorePoint | Out-Null
         $oldUninstalled = $true
         Write-UpdateLog -Message "Uninstalled v$oldVersion with the validated v$stagedVersion migration logic and restored the original game files."
     }
-    Remove-Module FrameGenNG.Core -Force -ErrorAction SilentlyContinue
+    Remove-Module Beam-FG.Core -Force -ErrorAction SilentlyContinue
 
     $packageSwapped = $true
     Clear-DirectoryContents -Path $packageRoot
     Copy-DirectoryContents -Source $stagedPackageRoot -Destination $packageRoot
     Write-UpdateLog -Message 'Replaced the package folder.'
 
-    $newCorePath = Join-Path $packageRoot 'manager\FrameGenNG.Core.psm1'
+    $newCorePath = Join-Path $packageRoot 'manager\Beam-FG.Core.psm1'
     Import-Module $newCorePath -Force
     if ($desiredInstalled) {
-        Install-FrameGenNG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $desiredProfile -SkipRestorePoint | Out-Null
+        Install-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $desiredProfile -SkipRestorePoint | Out-Null
         Set-PreservedFrameGenerationSettings -Snapshot $desiredSettings
-        $installedStatus = Get-FrameGenNGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
+        $installedStatus = Get-BeamFGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
         Sync-NativeDiagnosticPreference -PackageRoot $packageRoot -GameRoot $gameRoot -UserRoot ([string]$installedStatus.userRoot)
         if (-not [bool]$installedStatus.installed -or -not [bool]$installedStatus.healthy) {
             $invalidTargets = if ($installedStatus.PSObject.Properties.Name -contains 'checks') {
@@ -230,11 +230,11 @@ try {
     $transactionResult = [pscustomobject][ordered]@{ success = $true; operation = $operation; fromVersion = $oldVersion; toVersion = $stagedVersion; packageBackup = $packageBackupRoot; log = $script:LogPath }
     Write-TransactionResult -TransactionResult $transactionResult -Path $resultPath
     Write-UpdateLog -Message 'Update completed successfully.'
-    $successTitle = if ($operation -eq 'restore') { 'Restore complete' } else { 'FrameGenNG update complete' }
-    $successText = if ($operation -eq 'restore') { "FrameGenNG was restored to v$stagedVersion.`r`n`r`nA safety restore point of the previous state was kept." } else { "FrameGenNG was updated to v$stagedVersion.`r`n`r`nYour Frame Generation settings were preserved." }
+    $successTitle = if ($operation -eq 'restore') { 'Restore complete' } else { 'Beam-FG update complete' }
+    $successText = if ($operation -eq 'restore') { "Beam-FG was restored to v$stagedVersion.`r`n`r`nA safety restore point of the previous state was kept." } else { "Beam-FG was updated to v$stagedVersion.`r`n`r`nYour Frame Generation settings were preserved." }
     Show-TransactionResult -Text $successText -Title $successTitle -Icon 'Information'
     if ([bool]$script:Request.restartManager -and -not [bool]$script:Request.silent) {
-        $managerLauncher = Join-Path $packageRoot 'FrameGenNG Manager.vbs'
+        $managerLauncher = Join-Path $packageRoot 'Beam-FG Manager.vbs'
         Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f $managerLauncher.Replace('"', '""'))
     }
     exit 0
@@ -243,14 +243,14 @@ try {
     Write-UpdateLog -Message "Update failed: $updateError"
     $rollbackError = $null
     try {
-        Remove-Module FrameGenNG.Core -Force -ErrorAction SilentlyContinue
+        Remove-Module Beam-FG.Core -Force -ErrorAction SilentlyContinue
         if ($packageSwapped -and (Test-Path -LiteralPath $packageRoot)) {
-            $newCore = Join-Path $packageRoot 'manager\FrameGenNG.Core.psm1'
+            $newCore = Join-Path $packageRoot 'manager\Beam-FG.Core.psm1'
             if (Test-Path -LiteralPath $newCore -PathType Leaf) {
                 Import-Module $newCore -Force
-                $newStatus = Get-FrameGenNGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
-                if ([bool]$newStatus.installed) { Uninstall-FrameGenNG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -SkipRestorePoint | Out-Null }
-                Remove-Module FrameGenNG.Core -Force -ErrorAction SilentlyContinue
+                $newStatus = Get-BeamFGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
+                if ([bool]$newStatus.installed) { Uninstall-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -SkipRestorePoint | Out-Null }
+                Remove-Module Beam-FG.Core -Force -ErrorAction SilentlyContinue
             }
             Clear-DirectoryContents -Path $packageRoot
         }
@@ -258,10 +258,10 @@ try {
             Copy-DirectoryContents -Source $packageBackupRoot -Destination $packageRoot
         }
         if ($wasInstalled) {
-            $oldCore = Join-Path $packageRoot 'manager\FrameGenNG.Core.psm1'
+            $oldCore = Join-Path $packageRoot 'manager\Beam-FG.Core.psm1'
             Import-Module $oldCore -Force
-            $oldStatus = Get-FrameGenNGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
-            if (-not [bool]$oldStatus.installed) { Install-FrameGenNG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $profile -SkipRestorePoint | Out-Null }
+            $oldStatus = Get-BeamFGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
+            if (-not [bool]$oldStatus.installed) { Install-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $profile -SkipRestorePoint | Out-Null }
             Set-PreservedFrameGenerationSettings -Snapshot $settingsSnapshot
         }
         if (Test-Path -LiteralPath $backupParent) {
@@ -277,6 +277,6 @@ try {
     Write-TransactionResult -TransactionResult $transactionResult -Path $resultPath
     $message = "The $operation could not be completed.`r`n`r`n$updateError"
     if ($null -eq $rollbackError) { $message += "`r`n`r`nThe previous version was restored." } else { $message += "`r`n`r`nAutomatic rollback also failed: $rollbackError`r`nPackage backup: $packageBackupRoot" }
-    Show-TransactionResult -Text $message -Title 'FrameGenNG update failed' -Icon 'Error'
+    Show-TransactionResult -Text $message -Title 'Beam-FG update failed' -Icon 'Error'
     exit 1
 }

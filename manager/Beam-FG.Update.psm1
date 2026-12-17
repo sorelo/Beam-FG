@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $script:DefaultReleaseApi = 'https://api.github.com/repos/sorelo/Beam-FG/releases?per_page=20'
 
-function ConvertTo-FrameGenNGVersion {
+function ConvertTo-BeamFGVersion {
     param([Parameter(Mandatory)][string]$Version)
 
     $value = $Version.Trim()
@@ -27,7 +27,7 @@ function ConvertTo-FrameGenNGVersion {
     }
 }
 
-function Compare-FrameGenNGVersionSegment {
+function Compare-BeamFGVersionSegment {
     param(
         [Parameter(Mandatory)][int]$LeftValue,
         [Parameter(Mandatory)][string]$LeftText,
@@ -48,16 +48,16 @@ function Compare-FrameGenNGVersionSegment {
     return 0
 }
 
-function Compare-FrameGenNGVersion {
+function Compare-BeamFGVersion {
     param(
         [Parameter(Mandatory)][string]$Left,
         [Parameter(Mandatory)][string]$Right
     )
 
-    $leftVersion = ConvertTo-FrameGenNGVersion -Version $Left
-    $rightVersion = ConvertTo-FrameGenNGVersion -Version $Right
+    $leftVersion = ConvertTo-BeamFGVersion -Version $Left
+    $rightVersion = ConvertTo-BeamFGVersion -Version $Right
     foreach ($field in @('Major', 'Minor', 'Patch')) {
-        $comparison = Compare-FrameGenNGVersionSegment `
+        $comparison = Compare-BeamFGVersionSegment `
             -LeftValue $leftVersion.$field -LeftText $leftVersion."${field}Text" `
             -RightValue $rightVersion.$field -RightText $rightVersion."${field}Text"
         if ($comparison -ne 0) { return $comparison }
@@ -90,7 +90,7 @@ function Compare-FrameGenNGVersion {
     return 0
 }
 
-function Select-FrameGenNGRelease {
+function Select-BeamFGRelease {
     param(
         [Parameter(Mandatory)][string]$CurrentVersion,
         [Parameter(Mandatory)]$Releases,
@@ -102,8 +102,8 @@ function Select-FrameGenNGRelease {
     foreach ($release in @($Releases)) {
         if ([bool]$release.draft) { continue }
         if ([bool]$release.prerelease -and -not $IncludePrerelease) { continue }
-        try { $candidate = (ConvertTo-FrameGenNGVersion -Version ([string]$release.tag_name)).Normalized } catch { continue }
-        if ($null -eq $selected -or (Compare-FrameGenNGVersion -Left $candidate -Right $selectedVersion) -gt 0) {
+        try { $candidate = (ConvertTo-BeamFGVersion -Version ([string]$release.tag_name)).Normalized } catch { continue }
+        if ($null -eq $selected -or (Compare-BeamFGVersion -Left $candidate -Right $selectedVersion) -gt 0) {
             $selected = $release
             $selectedVersion = $candidate
         }
@@ -118,11 +118,11 @@ function Select-FrameGenNGRelease {
         }
     }
 
-    $zipName = "FrameGenNG-v$selectedVersion.zip"
+    $zipName = "Beam-FG-v$selectedVersion.zip"
     $checksumName = "$zipName.sha256"
     $zipAsset = @($selected.assets | Where-Object { [string]$_.name -ieq $zipName } | Select-Object -First 1)
     $checksumAsset = @($selected.assets | Where-Object { [string]$_.name -ieq $checksumName } | Select-Object -First 1)
-    $available = (Compare-FrameGenNGVersion -Left $selectedVersion -Right $CurrentVersion) -gt 0
+    $available = (Compare-BeamFGVersion -Left $selectedVersion -Right $CurrentVersion) -gt 0
     if ($available -and ($zipAsset.Count -ne 1 -or $checksumAsset.Count -ne 1)) {
         throw "Release v$selectedVersion is missing $zipName or $checksumName."
     }
@@ -139,11 +139,11 @@ function Select-FrameGenNGRelease {
         ZipDigest = if ($zipAsset.Count -eq 1 -and $zipAsset[0].PSObject.Properties.Name -contains 'digest') { [string]$zipAsset[0].digest } else { $null }
         ChecksumName = if ($checksumAsset.Count -eq 1) { [string]$checksumAsset[0].name } else { $null }
         ChecksumUrl = if ($checksumAsset.Count -eq 1) { [string]$checksumAsset[0].browser_download_url } else { $null }
-        Message = if ($available) { "FrameGenNG v$selectedVersion is available." } else { 'FrameGenNG is up to date.' }
+        Message = if ($available) { "Beam-FG v$selectedVersion is available." } else { 'Beam-FG is up to date.' }
     }
 }
 
-function Get-FrameGenNGUpdateInfo {
+function Get-BeamFGUpdateInfo {
     param(
         [Parameter(Mandatory)][string]$CurrentVersion,
         [bool]$IncludePrerelease = $false,
@@ -155,17 +155,17 @@ function Get-FrameGenNGUpdateInfo {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $headers = @{
             Accept = 'application/vnd.github+json'
-            'User-Agent' = "FrameGenNG/$CurrentVersion"
+            'User-Agent' = "Beam-FG/$CurrentVersion"
             'X-GitHub-Api-Version' = '2022-11-28'
         }
         $releases = Invoke-RestMethod -Method Get -Uri $ReleaseApiUri -Headers $headers -TimeoutSec $TimeoutSec
-        return Select-FrameGenNGRelease -CurrentVersion $CurrentVersion -Releases $releases -IncludePrerelease $IncludePrerelease
+        return Select-BeamFGRelease -CurrentVersion $CurrentVersion -Releases $releases -IncludePrerelease $IncludePrerelease
     } catch {
         throw "Unable to check GitHub Releases: $($_.Exception.Message)"
     }
 }
 
-function Assert-FrameGenNGUpdateArchive {
+function Assert-BeamFGUpdateArchive {
     param(
         [Parameter(Mandatory)][string]$ZipPath,
         [Parameter(Mandatory)][string]$ChecksumPath,
@@ -191,22 +191,22 @@ function Assert-FrameGenNGUpdateArchive {
         $normalizedEntryNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName.Replace('\', '/')
-            if ($name.StartsWith('/') -or $name -match '^[A-Za-z]:' -or $name -notmatch '^FrameGenNG/' -or $name -match '(^|/)\.\.(/|$)') {
+            if ($name.StartsWith('/') -or $name -match '^[A-Za-z]:' -or $name -notmatch '^Beam-FG/' -or $name -match '(^|/)\.\.(/|$)') {
                 throw "Unsafe ZIP entry: $name"
             }
             [void]$normalizedEntryNames.Add($name)
         }
         $required = @(
-            'FrameGenNG/VERSION',
-            'FrameGenNG/FrameGenNG Manager.vbs',
-            'FrameGenNG/manager/FrameGenNG.Core.psm1',
-            'FrameGenNG/manager/Core/FrameGenNG.Json.ps1',
-            'FrameGenNG/manager/Core/FrameGenNG.Recovery.ps1',
-            'FrameGenNG/manager/FrameGenNG.Update.psm1',
-            'FrameGenNG/manager/FrameGenNG.Diagnostics.psm1',
-            'FrameGenNG/manager/FrameGenNG.Ui.psm1',
-            'FrameGenNG/manager/FrameGenNG-Updater.ps1',
-            'FrameGenNG/payload/manifest.json'
+            'Beam-FG/VERSION',
+            'Beam-FG/Beam-FG Manager.vbs',
+            'Beam-FG/manager/Beam-FG.Core.psm1',
+            'Beam-FG/manager/Core/Beam-FG.Json.ps1',
+            'Beam-FG/manager/Core/Beam-FG.Recovery.ps1',
+            'Beam-FG/manager/Beam-FG.Update.psm1',
+            'Beam-FG/manager/Beam-FG.Diagnostics.psm1',
+            'Beam-FG/manager/Beam-FG.Ui.psm1',
+            'Beam-FG/manager/Beam-FG-Updater.ps1',
+            'Beam-FG/payload/manifest.json'
         )
         foreach ($requiredEntry in $required) {
             if (-not $normalizedEntryNames.Contains($requiredEntry)) { throw "Required ZIP entry is missing: $requiredEntry" }
@@ -217,13 +217,13 @@ function Assert-FrameGenNGUpdateArchive {
     return [pscustomobject]@{ Version = $ExpectedVersion; Sha256 = $actualHash }
 }
 
-function Assert-FrameGenNGStagedPackage {
+function Assert-BeamFGStagedPackage {
     param(
         [Parameter(Mandatory)][string]$PackageRoot,
         [Parameter(Mandatory)][string]$ExpectedVersion
     )
     $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw).Trim()
-    if ((Compare-FrameGenNGVersion -Left $version -Right $ExpectedVersion) -ne 0) {
+    if ((Compare-BeamFGVersion -Left $version -Right $ExpectedVersion) -ne 0) {
         throw "Downloaded package version $version does not match release $ExpectedVersion."
     }
     $manifestPath = Join-Path $PackageRoot 'payload\manifest.json'
@@ -241,40 +241,40 @@ function Assert-FrameGenNGStagedPackage {
     }
 }
 
-function Save-FrameGenNGUpdatePackage {
+function Save-BeamFGUpdatePackage {
     param(
         [Parameter(Mandatory)]$UpdateInfo,
         [Parameter(Mandatory)][string]$DestinationRoot
     )
 
-    if (-not [bool]$UpdateInfo.UpdateAvailable) { throw 'No newer FrameGenNG version is available.' }
+    if (-not [bool]$UpdateInfo.UpdateAvailable) { throw 'No newer Beam-FG version is available.' }
     New-Item -ItemType Directory -Path $DestinationRoot -Force | Out-Null
     $zipPath = Join-Path $DestinationRoot ([string]$UpdateInfo.ZipName)
     $checksumPath = Join-Path $DestinationRoot ([string]$UpdateInfo.ChecksumName)
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $headers = @{ 'User-Agent' = "FrameGenNG/$($UpdateInfo.CurrentVersion)" }
+    $headers = @{ 'User-Agent' = "Beam-FG/$($UpdateInfo.CurrentVersion)" }
     Invoke-WebRequest -UseBasicParsing -Uri ([string]$UpdateInfo.ZipUrl) -Headers $headers -TimeoutSec 60 -OutFile $zipPath
     Invoke-WebRequest -UseBasicParsing -Uri ([string]$UpdateInfo.ChecksumUrl) -Headers $headers -TimeoutSec 60 -OutFile $checksumPath
-    Assert-FrameGenNGUpdateArchive -ZipPath $zipPath -ChecksumPath $checksumPath -ExpectedVersion ([string]$UpdateInfo.LatestVersion) -ApiDigest ([string]$UpdateInfo.ZipDigest) | Out-Null
+    Assert-BeamFGUpdateArchive -ZipPath $zipPath -ChecksumPath $checksumPath -ExpectedVersion ([string]$UpdateInfo.LatestVersion) -ApiDigest ([string]$UpdateInfo.ZipDigest) | Out-Null
 
     $extractRoot = Join-Path $DestinationRoot 'extracted'
     if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
     Expand-Archive -LiteralPath $zipPath -DestinationPath $extractRoot -Force
-    $packageRoot = Join-Path $extractRoot 'FrameGenNG'
-    Assert-FrameGenNGStagedPackage -PackageRoot $packageRoot -ExpectedVersion ([string]$UpdateInfo.LatestVersion)
+    $packageRoot = Join-Path $extractRoot 'Beam-FG'
+    Assert-BeamFGStagedPackage -PackageRoot $packageRoot -ExpectedVersion ([string]$UpdateInfo.LatestVersion)
     return [pscustomobject]@{ PackageRoot = $packageRoot; ZipPath = $zipPath; Sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 
-function Start-FrameGenNGUpdateHelper {
+function Start-BeamFGUpdateHelper {
     param(
         [Parameter(Mandatory)][string]$HelperPackageRoot,
         [Parameter(Mandatory)][string]$WorkRoot,
         [Parameter(Mandatory)]$Request
     )
 
-    $helperPath = Join-Path $WorkRoot 'FrameGenNG-Updater.ps1'
-    Copy-Item -LiteralPath (Join-Path $HelperPackageRoot 'manager\FrameGenNG-Updater.ps1') -Destination $helperPath -Force
-    $jsonHelperSource = Join-Path $HelperPackageRoot 'manager\Core\FrameGenNG.Json.ps1'
+    $helperPath = Join-Path $WorkRoot 'Beam-FG-Updater.ps1'
+    Copy-Item -LiteralPath (Join-Path $HelperPackageRoot 'manager\Beam-FG-Updater.ps1') -Destination $helperPath -Force
+    $jsonHelperSource = Join-Path $HelperPackageRoot 'manager\Core\Beam-FG.Json.ps1'
     if (Test-Path -LiteralPath $jsonHelperSource -PathType Leaf) {
         $helperCoreRoot = Join-Path $WorkRoot 'Core'
         New-Item -ItemType Directory -Path $helperCoreRoot -Force | Out-Null
@@ -292,7 +292,7 @@ function Start-FrameGenNGUpdateHelper {
     return [pscustomobject]@{ ProcessId = $process.Id; WorkRoot = $WorkRoot; RequestPath = $requestPath }
 }
 
-function Start-FrameGenNGUpdate {
+function Start-BeamFGUpdate {
     param(
         [Parameter(Mandatory)]$UpdateInfo,
         [Parameter(Mandatory)][string]$PackageRoot,
@@ -302,11 +302,11 @@ function Start-FrameGenNGUpdate {
         [int]$ManagerProcessId = $PID
     )
 
-    $updatesRoot = Join-Path $UserRoot 'FrameGenNG\updates'
+    $updatesRoot = Join-Path $UserRoot 'Beam-FG\updates'
     $workRoot = Join-Path $updatesRoot ("pending-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
     try {
-        $download = Save-FrameGenNGUpdatePackage -UpdateInfo $UpdateInfo -DestinationRoot $workRoot
+        $download = Save-BeamFGUpdatePackage -UpdateInfo $UpdateInfo -DestinationRoot $workRoot
         $request = [pscustomobject][ordered]@{
             schemaVersion = 1
             packageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
@@ -319,14 +319,14 @@ function Start-FrameGenNGUpdate {
             restartManager = $true
             silent = $false
         }
-        return Start-FrameGenNGUpdateHelper -HelperPackageRoot ([string]$download.PackageRoot) -WorkRoot $workRoot -Request $request
+        return Start-BeamFGUpdateHelper -HelperPackageRoot ([string]$download.PackageRoot) -WorkRoot $workRoot -Request $request
     } catch {
         if (Test-Path -LiteralPath $workRoot) { Remove-Item -LiteralPath $workRoot -Recurse -Force }
         throw
     }
 }
 
-function Start-FrameGenNGRestore {
+function Start-BeamFGRestore {
     param(
         [Parameter(Mandatory)]$RestorePoint,
         [Parameter(Mandatory)][string]$PackageRoot,
@@ -336,7 +336,7 @@ function Start-FrameGenNGRestore {
         [int]$ManagerProcessId = $PID
     )
 
-    $restoreRoot = [System.IO.Path]::GetFullPath((Join-Path $UserRoot 'FrameGenNG\restore-points')).TrimEnd('\')
+    $restoreRoot = [System.IO.Path]::GetFullPath((Join-Path $UserRoot 'Beam-FG\restore-points')).TrimEnd('\')
     $pointPath = [System.IO.Path]::GetFullPath([string]$RestorePoint.path).TrimEnd('\')
     if (-not $pointPath.StartsWith($restoreRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe restore-point path.' }
     $zipPath = [System.IO.Path]::GetFullPath([string]$RestorePoint.packagePath)
@@ -348,17 +348,17 @@ function Start-FrameGenNGRestore {
         $currentExecutable = Join-Path $GameRoot 'Bin64\BeamNG.drive.x64.exe'
         $currentHash = (Get-FileHash -LiteralPath $currentExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($currentHash -ne ([string]$RestorePoint.gameIdentity.executableSha256).ToLowerInvariant()) {
-            throw "This restore point was created for BeamNG $($RestorePoint.gameIdentity.version). The current game executable is different. Use Reinstall after game update with the current FrameGenNG version instead."
+            throw "This restore point was created for BeamNG $($RestorePoint.gameIdentity.version). The current game executable is different. Use Reinstall after game update with the current Beam-FG version instead."
         }
     }
 
-    $workRoot = Join-Path $UserRoot ('FrameGenNG\updates\restore-' + [Guid]::NewGuid().ToString('N'))
+    $workRoot = Join-Path $UserRoot ('Beam-FG\updates\restore-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
     try {
         $extractRoot = Join-Path $workRoot 'extracted'
         Expand-Archive -LiteralPath $zipPath -DestinationPath $extractRoot -Force
-        $stagedPackageRoot = Join-Path $extractRoot 'FrameGenNG'
-        Assert-FrameGenNGStagedPackage -PackageRoot $stagedPackageRoot -ExpectedVersion ([string]$RestorePoint.version)
+        $stagedPackageRoot = Join-Path $extractRoot 'Beam-FG'
+        Assert-BeamFGStagedPackage -PackageRoot $stagedPackageRoot -ExpectedVersion ([string]$RestorePoint.version)
         $request = [pscustomobject][ordered]@{
             schemaVersion = 2
             operation = 'restore'
@@ -376,7 +376,7 @@ function Start-FrameGenNGRestore {
             restartManager = $true
             silent = $false
         }
-        return Start-FrameGenNGUpdateHelper -HelperPackageRoot $stagedPackageRoot -WorkRoot $workRoot -Request $request
+        return Start-BeamFGUpdateHelper -HelperPackageRoot $stagedPackageRoot -WorkRoot $workRoot -Request $request
     } catch {
         if (Test-Path -LiteralPath $workRoot) { Remove-Item -LiteralPath $workRoot -Recurse -Force }
         throw
@@ -384,13 +384,13 @@ function Start-FrameGenNGRestore {
 }
 
 Export-ModuleMember -Function @(
-    'ConvertTo-FrameGenNGVersion',
-    'Compare-FrameGenNGVersion',
-    'Select-FrameGenNGRelease',
-    'Get-FrameGenNGUpdateInfo',
-    'Assert-FrameGenNGUpdateArchive',
-    'Assert-FrameGenNGStagedPackage',
-    'Save-FrameGenNGUpdatePackage',
-    'Start-FrameGenNGUpdate',
-    'Start-FrameGenNGRestore'
+    'ConvertTo-BeamFGVersion',
+    'Compare-BeamFGVersion',
+    'Select-BeamFGRelease',
+    'Get-BeamFGUpdateInfo',
+    'Assert-BeamFGUpdateArchive',
+    'Assert-BeamFGStagedPackage',
+    'Save-BeamFGUpdatePackage',
+    'Start-BeamFGUpdate',
+    'Start-BeamFGRestore'
 )

@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/Vulkan_Hooks.cpp b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 index c070135..909c25b 100644
---- a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+--- a/BeamFGEngine/hooks/Vulkan_Hooks.cpp
++++ b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 @@ -313,6 +313,25 @@ static void HookDevice(VkDevice InDevice)
      }
  }

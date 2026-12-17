@@ -1,6 +1,6 @@
-diff --git a/FrameGenNGEngine/misc/BeamNGHdrBridge.h b/FrameGenNGEngine/misc/BeamNGHdrBridge.h
---- a/FrameGenNGEngine/misc/BeamNGHdrBridge.h
-+++ b/FrameGenNGEngine/misc/BeamNGHdrBridge.h
+diff --git a/BeamFGEngine/misc/BeamNGHdrBridge.h b/BeamFGEngine/misc/BeamNGHdrBridge.h
+--- a/BeamFGEngine/misc/BeamNGHdrBridge.h
++++ b/BeamFGEngine/misc/BeamNGHdrBridge.h
 @@ -16,5 +16,9 @@
  inline bool IsEnabled()
  {
@@ -11,9 +11,9 @@ diff --git a/FrameGenNGEngine/misc/BeamNGHdrBridge.h b/FrameGenNGEngine/misc/Bea
      const auto* config = Config::Instance();
      return config->ForceHDR.value_or_default() && config->UseHDR10.value_or_default();
  }
-diff --git a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
---- a/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
-+++ b/FrameGenNGEngine/framegen/ffx/FSRFG_Dx12.cpp
+diff --git a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
+--- a/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
++++ b/BeamFGEngine/framegen/ffx/FSRFG_Dx12.cpp
 @@ -598,9 +598,8 @@
                  return false;
              }

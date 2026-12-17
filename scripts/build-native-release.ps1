@@ -10,11 +10,11 @@ $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:RendererRoot = Join-Path $script:RepoRoot 'source\renderer'
 $script:CacheRoot = Join-Path $script:RepoRoot '.build-cache\native'
 $script:SourceRoot = Join-Path $script:CacheRoot 'upstream'
-$script:EngineRoot = Join-Path $script:SourceRoot 'FrameGenNGEngine'
+$script:EngineRoot = Join-Path $script:SourceRoot 'BeamFGEngine'
 $script:PayloadDll = Join-Path $script:RepoRoot 'payload\Bin64\dxgi.dll'
 $script:ManifestPath = Join-Path $script:RepoRoot 'payload\manifest.json'
 $script:PatchPaths = @(
-    Join-Path $script:RendererRoot 'framegenng-renderer.patch'
+    Join-Path $script:RendererRoot 'beam-fg-renderer.patch'
     Join-Path $script:RendererRoot 'xess-responsive-mask.patch'
     Join-Path $script:RendererRoot 'vulkan-frame-generation.patch'
     Join-Path $script:RendererRoot 'vulkan-output-guard.patch'
@@ -30,7 +30,7 @@ $script:PatchPaths = @(
     Join-Path $script:RendererRoot 'vram-leak-fixes.patch'
     Join-Path $script:RendererRoot 'beamng-dx12-renderpass-hudfix.patch'
 )
-$script:ResourceTemplatePath = Join-Path $script:RendererRoot 'FrameGenNG.rc'
+$script:ResourceTemplatePath = Join-Path $script:RendererRoot 'Beam-FG.rc'
 
 function Invoke-NativeCommand {
     param(
@@ -232,7 +232,7 @@ function Replace-RequiredText {
     [System.IO.File]::WriteAllText($Path, $updated, [System.Text.UTF8Encoding]::new($false))
 }
 
-function Apply-FrameGenNGNormalization {
+function Apply-BeamFGNormalization {
     $project = Get-RendererProject
     $originalEngineRoot = $project.Directory.FullName
     $originalProjectName = $project.Name
@@ -247,29 +247,29 @@ function Apply-FrameGenNGNormalization {
     }
 
     Move-Item -LiteralPath $originalEngineRoot -Destination $script:EngineRoot
-    Rename-Item -LiteralPath (Join-Path $script:EngineRoot $originalProjectName) -NewName 'FrameGenNGEngine.vcxproj'
-    Rename-Item -LiteralPath (Join-Path $script:EngineRoot $originalFiltersName) -NewName 'FrameGenNGEngine.vcxproj.filters'
+    Rename-Item -LiteralPath (Join-Path $script:EngineRoot $originalProjectName) -NewName 'BeamFGEngine.vcxproj'
+    Rename-Item -LiteralPath (Join-Path $script:EngineRoot $originalFiltersName) -NewName 'BeamFGEngine.vcxproj.filters'
 
-    $projectPath = Join-Path $script:EngineRoot 'FrameGenNGEngine.vcxproj'
-    $filtersPath = Join-Path $script:EngineRoot 'FrameGenNGEngine.vcxproj.filters'
+    $projectPath = Join-Path $script:EngineRoot 'BeamFGEngine.vcxproj'
+    $filtersPath = Join-Path $script:EngineRoot 'BeamFGEngine.vcxproj.filters'
     $originalResourceName = $resourceFile.Name
 
     Replace-RequiredText -Path (Join-Path $script:EngineRoot 'Config.h') `
         -Pattern 'std::wstring fileName = L"[^"]+\.ini";' `
-        -Replacement 'std::wstring fileName = L"FrameGenNG.ini";'
+        -Replacement 'std::wstring fileName = L"Beam-FG.ini";'
     Replace-RequiredText -Path (Join-Path $script:EngineRoot 'resource.h') `
         -Pattern '#define VER_PRODUCT_NAME "[^"]+" VER_PRODUCT_VERSION_STR' `
-        -Replacement '#define VER_PRODUCT_NAME "FrameGenNG v" VER_PRODUCT_VERSION_STR'
+        -Replacement '#define VER_PRODUCT_NAME "Beam-FG v" VER_PRODUCT_VERSION_STR'
     Replace-RequiredText -Path $projectPath `
         -Pattern ([regex]::Escape($originalResourceName)) `
-        -Replacement 'FrameGenNG.rc'
+        -Replacement 'Beam-FG.rc'
     Replace-RequiredText -Path $filtersPath `
         -Pattern ([regex]::Escape($originalResourceName)) `
-        -Replacement 'FrameGenNG.rc'
+        -Replacement 'Beam-FG.rc'
 
     Remove-Item -LiteralPath (Join-Path $script:EngineRoot $originalResourceName) -Force
     Copy-Item -LiteralPath $script:ResourceTemplatePath `
-        -Destination (Join-Path $script:EngineRoot 'FrameGenNG.rc') -Force
+        -Destination (Join-Path $script:EngineRoot 'Beam-FG.rc') -Force
 }
 
 function Apply-RendererPatches {
@@ -289,7 +289,7 @@ function Apply-RendererPatches {
 function Build-NativeRenderer {
     param([Parameter(Mandatory)] [string]$MSBuildPath)
 
-    $projectPath = Join-Path $script:EngineRoot 'FrameGenNGEngine.vcxproj'
+    $projectPath = Join-Path $script:EngineRoot 'BeamFGEngine.vcxproj'
     $solutionDirectory = $script:SourceRoot.TrimEnd('\') + '\'
     $platformToolset = Get-PlatformToolset -MSBuildPath $MSBuildPath
 
@@ -305,7 +305,7 @@ function Build-NativeRenderer {
         '/v:minimal'
     ) -WorkingDirectory $script:SourceRoot
 
-    $builtDll = Join-Path $script:SourceRoot 'x64\Release\a\FrameGenNGEngine.dll'
+    $builtDll = Join-Path $script:SourceRoot 'x64\Release\a\BeamFGEngine.dll'
     if (-not (Test-Path -LiteralPath $builtDll -PathType Leaf)) {
         throw "The native build completed without producing $builtDll"
     }
@@ -316,7 +316,7 @@ function Build-NativeRenderer {
     }
 
     $productName = $binary.VersionInfo.ProductName
-    if ($productName -notlike 'FrameGenNG*') {
+    if ($productName -notlike 'Beam-FG*') {
         throw "The compiled renderer has unexpected product metadata: $productName"
     }
 
@@ -373,14 +373,14 @@ $gitPath = Get-GitPath
 $msBuildPath = Get-MSBuildPath
 
 Initialize-UpstreamCache -GitPath $gitPath -Metadata $metadata
-Apply-FrameGenNGNormalization
+Apply-BeamFGNormalization
 Apply-RendererPatches -GitPath $gitPath
 $builtDll = Build-NativeRenderer -MSBuildPath $msBuildPath
 $nativeHash = (Get-FileHash -LiteralPath $builtDll -Algorithm SHA256).Hash.ToLowerInvariant()
 $package = Publish-TestPackage -BuiltDll $builtDll
 
 Write-Host ''
-Write-Host 'FrameGenNG native test package created successfully.' -ForegroundColor Green
+Write-Host 'Beam-FG native test package created successfully.' -ForegroundColor Green
 Write-Host "Native DLL SHA-256: $nativeHash"
 Write-Host "Package: $($package.zip)"
 Write-Host "Package SHA-256: $($package.sha256)"

@@ -7,9 +7,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $repoRoot 'VERSION') -Raw).Trim()
 & (Join-Path $PSScriptRoot 'Update-PayloadManifest.ps1') | Out-Null
 $distRoot = Join-Path $repoRoot 'dist'
-$stageRoot = Join-Path $distRoot "FrameGenNG-v$version"
-$packageRoot = Join-Path $stageRoot 'FrameGenNG'
-$zipPath = Join-Path $distRoot "FrameGenNG-v$version.zip"
+$stageRoot = Join-Path $distRoot "Beam-FG-v$version"
+$packageRoot = Join-Path $stageRoot 'Beam-FG'
+$zipPath = Join-Path $distRoot "Beam-FG-v$version.zip"
 
 if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
@@ -17,8 +17,8 @@ New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
 
 $releaseEntries = @(
     '.gitignore', 'VERSION', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
-    'FrameGenNG Manager.vbs', 'Install FrameGenNG.cmd',
-    'Reinstall FrameGenNG after BeamNG update.cmd', 'Uninstall FrameGenNG.cmd',
+    'Beam-FG Manager.vbs', 'Install Beam-FG.cmd',
+    'Reinstall Beam-FG after BeamNG update.cmd', 'Uninstall Beam-FG.cmd',
     'manager', 'payload', 'docs', 'licenses', 'source'
 )
 foreach ($entry in $releaseEntries) {
@@ -31,9 +31,9 @@ $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $invalid = @($zip.Entries | Where-Object {
         $normalizedName = $_.FullName.Replace('\', '/')
-        -not $normalizedName.StartsWith('FrameGenNG/', [System.StringComparison]::OrdinalIgnoreCase)
+        -not $normalizedName.StartsWith('Beam-FG/', [System.StringComparison]::OrdinalIgnoreCase)
     })
-    if ($invalid.Count -gt 0) { throw 'The ZIP contains files outside the FrameGenNG folder.' }
+    if ($invalid.Count -gt 0) { throw 'The ZIP contains files outside the Beam-FG folder.' }
 } finally {
     $zip.Dispose()
 }

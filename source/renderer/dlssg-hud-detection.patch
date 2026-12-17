@@ -1,7 +1,7 @@
-diff --git a/FrameGenNGEngine/hooks/FG_Hooks.cpp b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
 index 5cd10d3..22fe99f 100644
---- a/FrameGenNGEngine/hooks/FG_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/FG_Hooks.cpp
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
 @@ -378,6 +378,11 @@ void FGHooks::ConfigureBeamNGFrameGeneration()
      config->FGOutput.set_volatile_value(profile.output);
      config->FGNvngxReplacement.set_volatile_value(FGNvngxReplacement::None);
@@ -53,10 +53,10 @@ index 5cd10d3..22fe99f 100644
      // Release swapchain backbuffers to prevent errors when resizing
      //    if (State::Instance().activeFgOutput == FGOutput::XeFG)
      //    {
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.h b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.h
 index c98a000..16be7c5 100644
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.h
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.h
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.h
 @@ -13,6 +13,8 @@ class DLSSG_Dx12 : public virtual IFGFeature_Dx12, public DLSSG_Common
      uint32_t _width = 0;
      uint32_t _height = 0;
@@ -66,10 +66,10 @@ index c98a000..16be7c5 100644
  
      ID3D12Fence* dlssgFence[BUFFER_COUNT] = {};
      UINT64 lastOptionFrame = 0;
-diff --git a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+diff --git a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 index 0d0dfbf..4534e83 100644
---- a/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
-+++ b/FrameGenNGEngine/framegen/dlssg/DLSSG_Dx12.cpp
+--- a/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/BeamFGEngine/framegen/dlssg/DLSSG_Dx12.cpp
 @@ -338,6 +338,10 @@ void DLSSG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
          LOG_DEBUG("!FGEnabled");
          Deactivate();
@@ -152,10 +152,10 @@ index 0d0dfbf..4534e83 100644
          }
  
          // Potentially we don't need to restore but do it just to be safe
-diff --git a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+diff --git a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
 index b48d338..a0377a0 100644
---- a/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
-+++ b/FrameGenNGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
+--- a/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
++++ b/BeamFGEngine/inputs/FG/Upscaler_Inputs_Dx12.cpp
 @@ -244,6 +244,13 @@ void UpscalerInputsDx12::UpscaleEnd(ID3D12GraphicsCommandList* InCmdList, NVSDK_
              // For signal after mv & depth copies
              Hudfix_Dx12::UpscaleEnd(feature->FrameCount(), State::Instance().lastFGFrameTime);
@@ -170,10 +170,10 @@ index b48d338..a0377a0 100644
              ID3D12Resource* output = nullptr;
              if (InParameters->Get(NVSDK_NGX_Parameter_Output, &output) != NVSDK_NGX_Result_Success)
                  InParameters->Get(NVSDK_NGX_Parameter_Output, (void**) &output);
-diff --git a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+diff --git a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 index f54abec..0b840a7 100644
---- a/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
-+++ b/FrameGenNGEngine/hudfix/Hudfix_Dx12.cpp
+--- a/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
++++ b/BeamFGEngine/hudfix/Hudfix_Dx12.cpp
 @@ -6,6 +6,7 @@
  #include <Config.h>
  
@@ -235,10 +235,10 @@ index f54abec..0b840a7 100644
          // This will prevent resource tracker to check these operations
          // Will reset after FG dispatch
          _skipHudlessChecks.store(true, std::memory_order_release);
-diff --git a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+diff --git a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 index 7be9ef7..7f4a981 100644
---- a/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
-+++ b/FrameGenNGEngine/resource_tracking/ResTrack_dx12.cpp
+--- a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
 @@ -5,6 +5,7 @@
  #include <Config.h>
  #include <State.h>

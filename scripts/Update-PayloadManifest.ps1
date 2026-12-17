@@ -20,15 +20,15 @@ $manifest = [pscustomobject][ordered]@{
     packageVersion = (Get-Content -LiteralPath (Join-Path $repoRoot 'VERSION') -Raw).Trim()
     profiles = [pscustomobject][ordered]@{
         NativeRTX = @(
-            'Bin64/dxgi.dll', 'Bin64/FrameGenNG.ini', 'Bin64/FrameGenNG/**',
-            'Bin64/FrameGenNGMFG.asi', 'Bin64/RTXMFG-Universal.json', 'user-mod/**'
+            'Bin64/dxgi.dll', 'Bin64/Beam-FG.ini', 'Bin64/Beam-FG/**',
+            'Bin64/Beam-FGMFG.asi', 'Bin64/RTXMFG-Universal.json', 'user-mod/**'
         )
         LegacyRTX = @(
-            'Bin64/dxgi.dll', 'Bin64/FrameGenNG.ini', 'Bin64/FrameGenNG/**',
+            'Bin64/dxgi.dll', 'Bin64/Beam-FG.ini', 'Bin64/Beam-FG/**',
             'Bin64/d3d12.dll', 'Bin64/FGNGEngine.ini', 'Bin64/FGNGEngine/**', 'user-mod/**'
         )
         Universal = @(
-            'Bin64/dxgi.dll', 'Bin64/FrameGenNG.ini', 'Bin64/FrameGenNG/**', 'user-mod/**'
+            'Bin64/dxgi.dll', 'Bin64/Beam-FG.ini', 'Bin64/Beam-FG/**', 'user-mod/**'
         )
     }
     files = @($files)

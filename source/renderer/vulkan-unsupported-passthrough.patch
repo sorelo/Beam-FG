@@ -1,6 +1,6 @@
-diff --git a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
---- a/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
-+++ b/FrameGenNGEngine/hooks/Vulkan_Hooks.cpp
+diff --git a/BeamFGEngine/hooks/Vulkan_Hooks.cpp b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
+--- a/BeamFGEngine/hooks/Vulkan_Hooks.cpp
++++ b/BeamFGEngine/hooks/Vulkan_Hooks.cpp
 @@ -1346,6 +1346,19 @@ PFN_vkVoidFunction VulkanHooks::OriginalGetInstanceProcAddr(VkInstance instance,
  
  void VulkanHooks::Hook(HMODULE vulkan1)

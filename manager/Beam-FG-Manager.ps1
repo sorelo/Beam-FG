@@ -10,17 +10,17 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'FrameGenNG.Core.psm1') -Force -DisableNameChecking
-Import-Module (Join-Path $PSScriptRoot 'FrameGenNG.Update.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'FrameGenNG.Diagnostics.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'FrameGenNG.Ui.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Core.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Update.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Diagnostics.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Ui.psm1') -Force
 
 function Format-StatusText {
     param($Status)
     if (-not [bool]$Status.installed) {
         if ($Status.PSObject.Properties.Name -contains 'hasResidue' -and [bool]$Status.hasResidue) {
             $count = @($Status.residualItems).Count
-            return "Leftover files or settings detected`r`nSelect Uninstall to remove $count leftover FrameGenNG item(s)."
+            return "Leftover files or settings detected`r`nSelect Uninstall to remove $count leftover Beam-FG item(s)."
         }
         return "Not installed`r`nThe game has not been modified by this package."
     }
@@ -50,8 +50,8 @@ function Get-UninstallBackupPath {
 function Sync-NativeDiagnosticPreference {
     param([Parameter(Mandatory)]$InstallationState)
 
-    $settings = Get-FrameGenNGManagerSettings -UserRoot ([string]$InstallationState.userRoot)
-    Set-FrameGenNGNativeDiagnosticLogging `
+    $settings = Get-BeamFGManagerSettings -UserRoot ([string]$InstallationState.userRoot)
+    Set-BeamFGNativeDiagnosticLogging `
         -GameRoot ([string]$InstallationState.gameRoot) `
         -Enabled ([bool]$settings.advancedDiagnostics) | Out-Null
 }
@@ -59,30 +59,30 @@ function Sync-NativeDiagnosticPreference {
 function Invoke-CommandLineAction {
     switch ($Action) {
         'Install' {
-            $installationState = Install-FrameGenNG -GameRoot $GameRoot -LauncherIni $LauncherIni -Profile $Profile
+            $installationState = Install-BeamFG -GameRoot $GameRoot -LauncherIni $LauncherIni -Profile $Profile
             Sync-NativeDiagnosticPreference -InstallationState $installationState
-            Write-Host "FrameGenNG $($installationState.version) installed with profile $($installationState.profile)." -ForegroundColor Green
+            Write-Host "Beam-FG $($installationState.version) installed with profile $($installationState.profile)." -ForegroundColor Green
             Write-Host 'Important for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.' -ForegroundColor Yellow
         }
         'Reinstall' {
-            $installationState = Reinstall-FrameGenNG -GameRoot $GameRoot -LauncherIni $LauncherIni
+            $installationState = Reinstall-BeamFG -GameRoot $GameRoot -LauncherIni $LauncherIni
             Sync-NativeDiagnosticPreference -InstallationState $installationState
-            Write-Host "FrameGenNG $($installationState.version) reinstalled successfully." -ForegroundColor Green
+            Write-Host "Beam-FG $($installationState.version) reinstalled successfully." -ForegroundColor Green
         }
         'Uninstall' {
-            $uninstallSummary = Uninstall-FrameGenNG -GameRoot $GameRoot -LauncherIni $LauncherIni
-            Write-Host 'FrameGenNG uninstalled. The original files were restored.' -ForegroundColor Green
+            $uninstallSummary = Uninstall-BeamFG -GameRoot $GameRoot -LauncherIni $LauncherIni
+            Write-Host 'Beam-FG uninstalled. The original files were restored.' -ForegroundColor Green
             $backupKept = Get-UninstallBackupPath -Summary $uninstallSummary
             if (-not [string]::IsNullOrWhiteSpace($backupKept)) {
                 Write-Host "Backup preserved: $backupKept"
             }
         }
         'Status' {
-            Get-FrameGenNGStatus -GameRoot $GameRoot -LauncherIni $LauncherIni | ConvertTo-Json -Depth 10
+            Get-BeamFGStatus -GameRoot $GameRoot -LauncherIni $LauncherIni | ConvertTo-Json -Depth 10
         }
         'CheckUpdate' {
-            $currentVersion = Get-FrameGenNGVersion
-            Get-FrameGenNGUpdateInfo -CurrentVersion $currentVersion -IncludePrerelease:$false | ConvertTo-Json -Depth 10
+            $currentVersion = Get-BeamFGVersion
+            Get-BeamFGUpdateInfo -CurrentVersion $currentVersion -IncludePrerelease:$false | ConvertTo-Json -Depth 10
         }
     }
 }
@@ -115,10 +115,10 @@ $colors = @{
     Danger = [System.Drawing.Color]::FromArgb(192, 0, 0)
 }
 
-$initialLayout = Get-FrameGenNGManagerLayout -StatusHeight 38
+$initialLayout = Get-BeamFGManagerLayout -StatusHeight 38
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "FrameGenNG v$(Get-FrameGenNGVersion)"
+$form.Text = "Beam-FG v$(Get-BeamFGVersion)"
 $form.StartPosition = 'CenterScreen'
 $form.ClientSize = New-Object System.Drawing.Size(470, $initialLayout.FormHeight)
 $form.BackColor = $colors.Window
@@ -144,14 +144,14 @@ $gamePathText.Visible = $false
 
 function New-ActionButton {
     param([string]$Text, [int]$X, [int]$Width)
-    return New-FrameGenNGButton -Text $Text -X $X -Y $initialLayout.ActionTop -Width $Width -Height 30 -Colors $colors -Style Secondary
+    return New-BeamFGButton -Text $Text -X $X -Y $initialLayout.ActionTop -Width $Width -Height 30 -Colors $colors -Style Secondary
 }
 
 $installButton = New-ActionButton -Text 'Install' -X 31 -Width 160
 $uninstallButton = New-ActionButton -Text 'Uninstall' -X 199 -Width 160
 $form.Controls.AddRange(@($installButton, $uninstallButton))
 
-$updateButton = New-FrameGenNGButton -Text 'Check for updates' -X 31 -Y $initialLayout.UpdateTop -Width 328 -Height 30 -Colors $colors
+$updateButton = New-BeamFGButton -Text 'Check for updates' -X 31 -Y $initialLayout.UpdateTop -Width 328 -Height 30 -Colors $colors
 $form.Controls.Add($updateButton)
 
 function Set-UpdateButtonState {
@@ -166,9 +166,9 @@ function Set-UpdateButtonState {
     $updateButton.ForeColor = if ($UpdateAvailable) { $colors.Danger } else { $colors.Text }
 }
 
-$restorePointsButton = New-FrameGenNGButton -Text 'Restore points…' -X 31 -Y $initialLayout.SecondaryActionTop -Width 130 -Height 28 -Colors $colors
-$diagnosticButton = New-FrameGenNGButton -Text 'Diagnostics…' -X 169 -Y $initialLayout.SecondaryActionTop -Width 112 -Height 28 -Colors $colors
-$detailsButton = New-FrameGenNGButton -Text 'Details ▸' -X 289 -Y $initialLayout.SecondaryActionTop -Width 70 -Height 28 -Colors $colors
+$restorePointsButton = New-BeamFGButton -Text 'Restore points…' -X 31 -Y $initialLayout.SecondaryActionTop -Width 130 -Height 28 -Colors $colors
+$diagnosticButton = New-BeamFGButton -Text 'Diagnostics…' -X 169 -Y $initialLayout.SecondaryActionTop -Width 112 -Height 28 -Colors $colors
+$detailsButton = New-BeamFGButton -Text 'Details ▸' -X 289 -Y $initialLayout.SecondaryActionTop -Width 70 -Height 28 -Colors $colors
 $form.Controls.AddRange(@($restorePointsButton, $diagnosticButton, $detailsButton))
 
 $footer = New-Object System.Windows.Forms.Panel
@@ -183,7 +183,7 @@ $footerLine.Size = New-Object System.Drawing.Size(470, 1)
 $footerLine.BackColor = [System.Drawing.SystemColors]::ActiveBorder
 $footer.Controls.Add($footerLine)
 
-function Open-FrameGenNGWebPage {
+function Open-BeamFGWebPage {
     param([Parameter(Mandatory)][string]$Url)
 
     try {
@@ -215,7 +215,7 @@ function New-FooterLink {
     $link.Font = New-Object System.Drawing.Font('Segoe UI', 8.25)
     $link.LinkColor = [System.Drawing.SystemColors]::HotTrack
     $link.ActiveLinkColor = [System.Drawing.SystemColors]::Highlight
-    $link.Add_LinkClicked({ Open-FrameGenNGWebPage -Url $Url }.GetNewClosure())
+    $link.Add_LinkClicked({ Open-BeamFGWebPage -Url $Url }.GetNewClosure())
     return $link
 }
 
@@ -223,7 +223,7 @@ $releaseLink = New-FooterLink -Text 'GitHub releases' -Url 'https://github.com/s
 $helpLink = New-FooterLink -Text 'Help' -Url 'https://github.com/sorelo/Beam-FG#readme' -X 132
 $footer.Controls.AddRange(@($releaseLink, $helpLink))
 
-$closeButton = New-FrameGenNGButton -Text 'Close' -X 363 -Y 14 -Width 82 -Height 28 -Colors $colors -DialogResult Cancel
+$closeButton = New-BeamFGButton -Text 'Close' -X 363 -Y 14 -Width 82 -Height 28 -Colors $colors -DialogResult Cancel
 $footer.Controls.Add($closeButton)
 $form.CancelButton = $closeButton
 
@@ -257,7 +257,7 @@ function Update-MainLayout {
     $preferredStatusHeight = $statusText.GetPreferredSize(
         [System.Drawing.Size]::new($statusText.Width, 0)
     ).Height
-    $layout = Get-FrameGenNGManagerLayout -StatusHeight $preferredStatusHeight -Expanded $script:detailsExpanded
+    $layout = Get-BeamFGManagerLayout -StatusHeight $preferredStatusHeight -Expanded $script:detailsExpanded
 
     $form.SuspendLayout()
     try {
@@ -307,12 +307,12 @@ function Write-ManagerLog {
     $logBox.SelectionStart = $logBox.TextLength
     $logBox.ScrollToCaret()
     if (-not [string]::IsNullOrWhiteSpace([string]$script:resolvedUserRoot)) {
-        Write-FrameGenNGDiagnosticLog -UserRoot $script:resolvedUserRoot -Message $Message | Out-Null
+        Write-BeamFGDiagnosticLog -UserRoot $script:resolvedUserRoot -Message $Message | Out-Null
     }
 }
 
 function Show-UninstallOptionsDialog {
-    $dialog = New-FrameGenNGDialog -Title 'FrameGenNG removal' -Width 440 -Height 140 -Colors $colors
+    $dialog = New-BeamFGDialog -Title 'Beam-FG removal' -Width 440 -Height 140 -Colors $colors
     $dialog.KeyPreview = $true
 
     $heading = New-Object System.Windows.Forms.Label
@@ -322,10 +322,10 @@ function Show-UninstallOptionsDialog {
     $heading.AutoSize = $true
     $dialog.Controls.Add($heading)
 
-    $uninstallChoiceButton = New-FrameGenNGButton -Text 'Uninstall' -X 18 -Y 50 -Width 404 -Height 32 -Colors $colors -Style Danger
+    $uninstallChoiceButton = New-BeamFGButton -Text 'Uninstall' -X 18 -Y 50 -Width 404 -Height 32 -Colors $colors -Style Danger
     $dialog.Controls.Add($uninstallChoiceButton)
 
-    $reinstallChoiceButton = New-FrameGenNGButton -Text 'Reinstall after BeamNG update' -X 18 -Y 90 -Width 404 -Height 32 -Colors $colors
+    $reinstallChoiceButton = New-BeamFGButton -Text 'Reinstall after BeamNG update' -X 18 -Y 90 -Width 404 -Height 32 -Colors $colors
     $dialog.Controls.Add($reinstallChoiceButton)
 
     $dialog.Tag = $null
@@ -346,7 +346,7 @@ function Show-UninstallOptionsDialog {
 }
 
 function Show-DiagnosticsDialog {
-    $dialog = New-FrameGenNGDialog -Title 'FrameGenNG Diagnostics' -Width 580 -Height 390 -Colors $colors
+    $dialog = New-BeamFGDialog -Title 'Beam-FG Diagnostics' -Width 580 -Height 390 -Colors $colors
 
     $heading = New-Object System.Windows.Forms.Label
     $heading.Text = 'Installation diagnostics'
@@ -360,7 +360,7 @@ function Show-DiagnosticsDialog {
     $advancedCheck.Location = New-Object System.Drawing.Point(16, 46)
     $advancedCheck.Size = New-Object System.Drawing.Size(330, 28)
     $advancedCheck.ForeColor = $colors.Text
-    $advancedCheck.Checked = [bool](Get-FrameGenNGManagerSettings -UserRoot $script:resolvedUserRoot).advancedDiagnostics
+    $advancedCheck.Checked = [bool](Get-BeamFGManagerSettings -UserRoot $script:resolvedUserRoot).advancedDiagnostics
     $dialog.Controls.Add($advancedCheck)
 
     $advancedInfo = New-Object System.Windows.Forms.Label
@@ -383,19 +383,19 @@ function Show-DiagnosticsDialog {
     $resultBox.Font = New-Object System.Drawing.Font('Consolas', 9.5)
     $dialog.Controls.Add($resultBox)
 
-    $scanButton = New-FrameGenNGButton -Text 'Run scan' -X 16 -Y 338 -Width 110 -Height 34 -Colors $colors -Anchor 'Bottom,Left'
-    $exportButton = New-FrameGenNGButton -Text 'Export diagnostic bundle' -X 240 -Y 338 -Width 180 -Height 34 -Colors $colors -Style Accent -Anchor 'Bottom,Right'
-    $closeButton = New-FrameGenNGButton -Text 'Close' -X 430 -Y 338 -Width 134 -Height 34 -Colors $colors -Anchor 'Bottom,Right' -DialogResult Cancel
+    $scanButton = New-BeamFGButton -Text 'Run scan' -X 16 -Y 338 -Width 110 -Height 34 -Colors $colors -Anchor 'Bottom,Left'
+    $exportButton = New-BeamFGButton -Text 'Export diagnostic bundle' -X 240 -Y 338 -Width 180 -Height 34 -Colors $colors -Style Accent -Anchor 'Bottom,Right'
+    $closeButton = New-BeamFGButton -Text 'Close' -X 430 -Y 338 -Width 134 -Height 34 -Colors $colors -Anchor 'Bottom,Right' -DialogResult Cancel
     $dialog.CancelButton = $closeButton
     $dialog.Controls.AddRange(@($scanButton, $exportButton, $closeButton))
 
     $runScan = {
         try {
-            $status = Get-FrameGenNGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
-            $summary = Get-FrameGenNGDiagnosticSummary -Status $status
+            $status = Get-BeamFGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
+            $summary = Get-BeamFGDiagnosticSummary -Status $status
             $lines = [System.Collections.Generic.List[string]]::new()
             $lines.Add("Status: $($summary.health)")
-            $lines.Add("FrameGenNG: v$($summary.version)")
+            $lines.Add("Beam-FG: v$($summary.version)")
             if (-not [string]::IsNullOrWhiteSpace([string]$summary.profile)) { $lines.Add("Profile: $($summary.profile)") }
             $lines.Add("Advanced logging: $(if ($advancedCheck.Checked) { 'Enabled' } else { 'Disabled' })")
             $lines.Add('')
@@ -415,10 +415,10 @@ function Show-DiagnosticsDialog {
 
     $advancedCheck.Add_CheckedChanged({
         try {
-            Set-FrameGenNGAdvancedDiagnostics -UserRoot $script:resolvedUserRoot -Enabled ([bool]$advancedCheck.Checked) | Out-Null
-            Set-FrameGenNGNativeDiagnosticLogging -GameRoot $script:resolvedGameRoot -Enabled ([bool]$advancedCheck.Checked) | Out-Null
+            Set-BeamFGAdvancedDiagnostics -UserRoot $script:resolvedUserRoot -Enabled ([bool]$advancedCheck.Checked) | Out-Null
+            Set-BeamFGNativeDiagnosticLogging -GameRoot $script:resolvedGameRoot -Enabled ([bool]$advancedCheck.Checked) | Out-Null
             $state = if ($advancedCheck.Checked) { 'enabled' } else { 'disabled' }
-            Write-FrameGenNGDiagnosticLog -UserRoot $script:resolvedUserRoot -Message "Advanced diagnostic logging $state by the user." -Force | Out-Null
+            Write-BeamFGDiagnosticLog -UserRoot $script:resolvedUserRoot -Message "Advanced diagnostic logging $state by the user." -Force | Out-Null
             Write-ManagerLog -Message "Advanced diagnostic logging $state."
             & $runScan
         } catch {
@@ -428,15 +428,15 @@ function Show-DiagnosticsDialog {
     $scanButton.Add_Click({ & $runScan })
     $exportButton.Add_Click({
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            'The bundle can contain local folder paths, GPU information, installation state, and recent BeamNG or FrameGenNG log excerpts. Review it before sharing. Continue?',
+            'The bundle can contain local folder paths, GPU information, installation state, and recent BeamNG or Beam-FG log excerpts. Review it before sharing. Continue?',
             'Export diagnostic bundle', 'YesNo', 'Warning')
         if ($answer -ne 'Yes') { return }
         try {
             $exportButton.Enabled = $false
             $exportButton.Text = 'Exporting…'
             [System.Windows.Forms.Application]::DoEvents()
-            $status = Get-FrameGenNGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
-            $bundle = Export-FrameGenNGDiagnosticBundle -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -Status $status
+            $status = Get-BeamFGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
+            $bundle = Export-BeamFGDiagnosticBundle -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -Status $status
             Write-ManagerLog -Message "Diagnostic bundle created: $($bundle.path)"
             [System.Windows.Forms.MessageBox]::Show("Diagnostic bundle created.`r`n`r`n$($bundle.path)", 'Export complete', 'OK', 'Information') | Out-Null
         } catch {
@@ -453,7 +453,7 @@ function Show-DiagnosticsDialog {
 }
 
 function Show-RestorePointsDialog {
-    $dialog = New-FrameGenNGDialog -Title 'FrameGenNG Restore Points' -Width 620 -Height 350 -Colors $colors
+    $dialog = New-BeamFGDialog -Title 'Beam-FG Restore Points' -Width 620 -Height 350 -Colors $colors
 
     $intro = New-Object System.Windows.Forms.Label
     $intro.Text = 'Automatic points are created before install, reinstall, update, uninstall, and restore. The five newest automatic points are kept; manual points are kept until you delete them.'
@@ -480,16 +480,16 @@ function Show-RestorePointsDialog {
     [void]$list.Columns.Add('Size', 80)
     $dialog.Controls.Add($list)
 
-    $createButton = New-FrameGenNGButton -Text 'Create manual point' -X 16 -Y 295 -Width 150 -Height 34 -Colors $colors -Anchor 'Bottom,Left'
-    $restoreButton = New-FrameGenNGButton -Text 'Restore selected' -X 302 -Y 295 -Width 125 -Height 34 -Colors $colors -Style Accent -Anchor 'Bottom,Right'
-    $deleteButton = New-FrameGenNGButton -Text 'Delete' -X 435 -Y 295 -Width 75 -Height 34 -Colors $colors -Style Danger -Anchor 'Bottom,Right'
-    $closeButton = New-FrameGenNGButton -Text 'Close' -X 518 -Y 295 -Width 86 -Height 34 -Colors $colors -Anchor 'Bottom,Right' -DialogResult Cancel
+    $createButton = New-BeamFGButton -Text 'Create manual point' -X 16 -Y 295 -Width 150 -Height 34 -Colors $colors -Anchor 'Bottom,Left'
+    $restoreButton = New-BeamFGButton -Text 'Restore selected' -X 302 -Y 295 -Width 125 -Height 34 -Colors $colors -Style Accent -Anchor 'Bottom,Right'
+    $deleteButton = New-BeamFGButton -Text 'Delete' -X 435 -Y 295 -Width 75 -Height 34 -Colors $colors -Style Danger -Anchor 'Bottom,Right'
+    $closeButton = New-BeamFGButton -Text 'Close' -X 518 -Y 295 -Width 86 -Height 34 -Colors $colors -Anchor 'Bottom,Right' -DialogResult Cancel
     $dialog.CancelButton = $closeButton
     $dialog.Controls.AddRange(@($createButton, $restoreButton, $deleteButton, $closeButton))
 
     $refreshList = {
         $list.Items.Clear()
-        foreach ($point in @(Get-FrameGenNGRestorePoints -UserRoot $script:resolvedUserRoot)) {
+        foreach ($point in @(Get-BeamFGRestorePoints -UserRoot $script:resolvedUserRoot)) {
             $item = New-Object System.Windows.Forms.ListViewItem(([datetime]$point.createdAt).ToLocalTime().ToString('yyyy-MM-dd HH:mm'))
             [void]$item.SubItems.Add([string]$point.label)
             [void]$item.SubItems.Add(('v' + [string]$point.version))
@@ -511,7 +511,7 @@ function Show-RestorePointsDialog {
     $createButton.Add_Click({
         try {
             $createButton.Enabled = $false
-            New-FrameGenNGRestorePoint -UserRoot $script:resolvedUserRoot -Reason 'manual' -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni | Out-Null
+            New-BeamFGRestorePoint -UserRoot $script:resolvedUserRoot -Reason 'manual' -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni | Out-Null
             Write-ManagerLog -Message 'Manual restore point created.'
             & $refreshList
         } catch {
@@ -524,7 +524,7 @@ function Show-RestorePointsDialog {
         $answer = [System.Windows.Forms.MessageBox]::Show("Delete '$($point.label)' permanently?", 'Delete restore point', 'YesNo', 'Warning')
         if ($answer -ne 'Yes') { return }
         try {
-            Remove-FrameGenNGRestorePoint -UserRoot $script:resolvedUserRoot -Id ([string]$point.id)
+            Remove-BeamFGRestorePoint -UserRoot $script:resolvedUserRoot -Id ([string]$point.id)
             Write-ManagerLog -Message "Deleted restore point: $($point.label)."
             & $refreshList
         } catch {
@@ -535,11 +535,11 @@ function Show-RestorePointsDialog {
         if ($list.SelectedItems.Count -ne 1) { return }
         $point = $list.SelectedItems[0].Tag
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            "Restore FrameGenNG v$($point.version) from '$($point.label)'?`r`n`r`nThe current state will be saved automatically before anything changes.",
-            'Restore FrameGenNG', 'YesNo', 'Question')
+            "Restore Beam-FG v$($point.version) from '$($point.label)'?`r`n`r`nThe current state will be saved automatically before anything changes.",
+            'Restore Beam-FG', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
         try {
-            Start-FrameGenNGRestore -RestorePoint $point -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -LauncherIni $LauncherIni -ManagerProcessId $PID | Out-Null
+            Start-BeamFGRestore -RestorePoint $point -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -LauncherIni $LauncherIni -ManagerProcessId $PID | Out-Null
             Write-ManagerLog -Message "Restore prepared for v$($point.version). Closing the manager…"
             $dialog.Close()
             $form.Close()
@@ -567,9 +567,9 @@ function Complete-UpdateCheck {
             Write-ManagerLog -Message "Update available: v$($script:updateInfo.LatestVersion)."
         } else {
             Set-UpdateButtonState -Text 'Up to date - check again'
-            Write-ManagerLog -Message 'Update check: FrameGenNG is up to date.'
+            Write-ManagerLog -Message 'Update check: Beam-FG is up to date.'
             if ($script:updateCheckWasManual) {
-                [System.Windows.Forms.MessageBox]::Show('You already have the latest compatible FrameGenNG release.', 'FrameGenNG is up to date', 'OK', 'Information') | Out-Null
+                [System.Windows.Forms.MessageBox]::Show('You already have the latest compatible Beam-FG release.', 'Beam-FG is up to date', 'OK', 'Information') | Out-Null
             }
         }
     } catch {
@@ -577,7 +577,7 @@ function Complete-UpdateCheck {
         Set-UpdateButtonState -Text 'Check for updates'
         Write-ManagerLog -Message "Update check unavailable: $($_.Exception.Message)"
         if ($script:updateCheckWasManual) {
-            [System.Windows.Forms.MessageBox]::Show("FrameGenNG could not check GitHub Releases.`r`n`r`n$($_.Exception.Message)", 'Update check unavailable', 'OK', 'Warning') | Out-Null
+            [System.Windows.Forms.MessageBox]::Show("Beam-FG could not check GitHub Releases.`r`n`r`n$($_.Exception.Message)", 'Update check unavailable', 'OK', 'Warning') | Out-Null
         }
     } finally {
         if ($null -ne $script:updateJob) {
@@ -594,14 +594,14 @@ function Start-UpdateCheck {
     if ($null -ne $script:updateJob) { return }
     $script:updateCheckWasManual = $Manual
     Set-UpdateButtonState -Text 'Checking for updates…' -Enabled $false
-    $currentVersion = Get-FrameGenNGVersion
+    $currentVersion = Get-BeamFGVersion
     $includePrerelease = $false
-    $modulePath = Join-Path $PSScriptRoot 'FrameGenNG.Update.psm1'
+    $modulePath = Join-Path $PSScriptRoot 'Beam-FG.Update.psm1'
     $script:updateJob = Start-Job -ScriptBlock {
         param($ModulePath, $Version, $Prerelease)
         try {
             Import-Module $ModulePath -Force
-            $updateInfo = Get-FrameGenNGUpdateInfo -CurrentVersion $Version -IncludePrerelease ([bool]$Prerelease)
+            $updateInfo = Get-BeamFGUpdateInfo -CurrentVersion $Version -IncludePrerelease ([bool]$Prerelease)
             [pscustomobject]@{ success = $true; data = $updateInfo; error = $null } | ConvertTo-Json -Depth 12 -Compress
         } catch {
             [pscustomobject]@{ success = $false; data = $null; error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
@@ -623,7 +623,7 @@ function Refresh-ManagerStatus {
         $gamePathBox.Text = $script:resolvedGameRoot
         $userPathBox.Text = $script:resolvedUserRoot
         $gamePathText.Text = "BeamNG installation: $($script:resolvedGameRoot)"
-        $status = Get-FrameGenNGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
+        $status = Get-BeamFGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
         $statusText.Text = Format-StatusText -Status $status
         Update-MainLayout
         if (-not [bool]$status.installed) {
@@ -661,16 +661,16 @@ function Refresh-ManagerStatus {
 $installButton.Add_Click({
     try {
         Set-BusyState -Busy $true
-        $detected = Get-FrameGenNGProfile -Profile $Profile
+        $detected = Get-BeamFGProfile -Profile $Profile
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            "GPU: $($detected.Gpu)`r`nProfile: $($detected.Profile)`r`n`r`nFrameGenNG will verify its package, back up user overrides, and install the graphics layer. Installation stops if another graphics proxy is present. Continue?",
-            'Install FrameGenNG', 'YesNo', 'Question')
+            "GPU: $($detected.Gpu)`r`nProfile: $($detected.Profile)`r`n`r`nBeam-FG will verify its package, back up user overrides, and install the graphics layer. Installation stops if another graphics proxy is present. Continue?",
+            'Install Beam-FG', 'YesNo', 'Question')
         if ($answer -ne 'Yes') { return }
         Write-ManagerLog -Message 'Installing…'
-        $installationState = Install-FrameGenNG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni -Profile $Profile
+        $installationState = Install-BeamFG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni -Profile $Profile
         Sync-NativeDiagnosticPreference -InstallationState $installationState
         Write-ManagerLog -Message "Installation complete: $($installationState.profile)."
-        [System.Windows.Forms.MessageBox]::Show("FrameGenNG is installed with Frame Generation disabled. Start BeamNG, select a supported upscaler, then enable Frame Generation in the graphics settings.`r`n`r`nImportant for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.", 'Installation complete', 'OK', 'Information') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Beam-FG is installed with Frame Generation disabled. Start BeamNG, select a supported upscaler, then enable Frame Generation in the graphics settings.`r`n`r`nImportant for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.", 'Installation complete', 'OK', 'Information') | Out-Null
     } catch {
         Write-ManagerLog -Message "Error: $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Installation failed', 'OK', 'Error') | Out-Null
@@ -684,32 +684,32 @@ function Invoke-ReinstallAfterBeamNGUpdate {
     try {
         Set-BusyState -Busy $true
         Write-ManagerLog -Message 'Reinstalling from the current BeamNG files…'
-        $installationState = Reinstall-FrameGenNG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
+        $installationState = Reinstall-BeamFG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
         Sync-NativeDiagnosticPreference -InstallationState $installationState
         Write-ManagerLog -Message 'Reinstallation complete.'
-        [System.Windows.Forms.MessageBox]::Show('FrameGenNG has been rebuilt from the current BeamNG files. Your Frame Generation settings were preserved.', 'Reinstallation complete', 'OK', 'Information') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show('Beam-FG has been rebuilt from the current BeamNG files. Your Frame Generation settings were preserved.', 'Reinstallation complete', 'OK', 'Information') | Out-Null
     } catch {
         Write-ManagerLog -Message "Error: $($_.Exception.Message)"
-        [System.Windows.Forms.MessageBox]::Show("FrameGenNG could not be reinstalled. The previous integration was removed before the compatibility check, so BeamNG has been left without FrameGenNG when rollback was possible.`r`n`r`n$($_.Exception.Message)", 'Reinstallation failed', 'OK', 'Error') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Beam-FG could not be reinstalled. The previous integration was removed before the compatibility check, so BeamNG has been left without Beam-FG when rollback was possible.`r`n`r`n$($_.Exception.Message)", 'Reinstallation failed', 'OK', 'Error') | Out-Null
     } finally {
         Set-BusyState -Busy $false
         Refresh-ManagerStatus | Out-Null
     }
 }
 
-function Invoke-FrameGenNGUninstall {
+function Invoke-BeamFGUninstall {
     try {
         Set-BusyState -Busy $true
         Write-ManagerLog -Message 'Restoring original files…'
-        $uninstallSummary = Uninstall-FrameGenNG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
+        $uninstallSummary = Uninstall-BeamFG -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
         $backupKept = Get-UninstallBackupPath -Summary $uninstallSummary
         $backupDetails = if ([string]::IsNullOrWhiteSpace($backupKept)) { '' } else { " Backup: $backupKept" }
         Write-ManagerLog -Message "Uninstall complete.$backupDetails"
         $isResidual = ($uninstallSummary.PSObject.Properties.Name -contains 'residualCleanup') -and [bool]$uninstallSummary.residualCleanup
         $message = if ($isResidual) {
-            'Leftover FrameGenNG files and menu settings have been removed.'
+            'Leftover Beam-FG files and menu settings have been removed.'
         } else {
-            'FrameGenNG has been uninstalled. Files changed outside FrameGenNG were preserved and recovery copies were kept.'
+            'Beam-FG has been uninstalled. Files changed outside Beam-FG were preserved and recovery copies were kept.'
         }
         [System.Windows.Forms.MessageBox]::Show($message, 'Uninstall complete', 'OK', 'Information') | Out-Null
     } catch {
@@ -723,11 +723,11 @@ function Invoke-FrameGenNGUninstall {
 
 $uninstallButton.Add_Click({
     if ($script:hasResidualOnly) {
-        Invoke-FrameGenNGUninstall
+        Invoke-BeamFGUninstall
         return
     }
     switch (Show-UninstallOptionsDialog) {
-        'Uninstall' { Invoke-FrameGenNGUninstall }
+        'Uninstall' { Invoke-BeamFGUninstall }
         'ReinstallAfterUpdate' { Invoke-ReinstallAfterBeamNGUpdate }
     }
 })
@@ -762,19 +762,19 @@ $updateButton.Add_Click({
         return
     }
     $answer = [System.Windows.Forms.MessageBox]::Show(
-        "FrameGenNG v$($script:updateInfo.LatestVersion) is available.`r`n`r`nThe manager will download and verify the official release, preserve your Frame Generation settings, and restart after the update.`r`n`r`nContinue?",
-        'Update FrameGenNG', 'YesNo', 'Question')
+        "Beam-FG v$($script:updateInfo.LatestVersion) is available.`r`n`r`nThe manager will download and verify the official release, preserve your Frame Generation settings, and restart after the update.`r`n`r`nContinue?",
+        'Update Beam-FG', 'YesNo', 'Question')
     if ($answer -ne 'Yes') { return }
     $launched = $false
     try {
         Set-BusyState -Busy $true
         Set-UpdateButtonState -Text 'Downloading and verifying…' -Enabled $false
-        Write-ManagerLog -Message "Downloading FrameGenNG v$($script:updateInfo.LatestVersion)…"
+        Write-ManagerLog -Message "Downloading Beam-FG v$($script:updateInfo.LatestVersion)…"
         [System.Windows.Forms.Application]::DoEvents()
         if ($null -eq $script:resolvedGameRoot -or $null -eq $script:resolvedUserRoot) {
             Refresh-ManagerStatus | Out-Null
         }
-        Start-FrameGenNGUpdate -UpdateInfo $script:updateInfo -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -LauncherIni $LauncherIni -ManagerProcessId $PID | Out-Null
+        Start-BeamFGUpdate -UpdateInfo $script:updateInfo -PackageRoot (Split-Path -Parent $PSScriptRoot) -GameRoot $script:resolvedGameRoot -UserRoot $script:resolvedUserRoot -LauncherIni $LauncherIni -ManagerProcessId $PID | Out-Null
         $launched = $true
         Write-ManagerLog -Message 'The verified updater is ready. Closing the manager…'
         $form.Close()
