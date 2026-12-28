@@ -1,19 +1,20 @@
-﻿Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
+BeforeAll {
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
 
-$script:RepoRoot = Split-Path -Parent $PSScriptRoot
-$script:ManagerRoot = Join-Path $script:RepoRoot 'manager'
-$script:CoreModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Core.psm1'
-$script:UpdateModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Update.psm1'
-$script:DiagnosticsModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Diagnostics.psm1'
-$script:UiModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Ui.psm1'
+    $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+    $script:ManagerRoot = Join-Path $script:RepoRoot 'manager'
+    $script:CoreModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Core.psm1'
+    $script:UpdateModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Update.psm1'
+    $script:DiagnosticsModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Diagnostics.psm1'
+    $script:UiModulePath = Join-Path $script:ManagerRoot 'Beam-FG.Ui.psm1'
 
-Import-Module $script:CoreModulePath -Force -DisableNameChecking
-Import-Module $script:UpdateModulePath -Force
-Import-Module $script:DiagnosticsModulePath -Force
-Import-Module $script:UiModulePath -Force
+    Import-Module $script:CoreModulePath -Force -DisableNameChecking
+    Import-Module $script:UpdateModulePath -Force
+    Import-Module $script:DiagnosticsModulePath -Force
+    Import-Module $script:UiModulePath -Force
 
-function New-MockBeamNGEnvironment {
+    function New-MockBeamNGEnvironment {
     param([string]$Root)
 
     $gameRoot = Join-Path $Root 'Game'
@@ -74,11 +75,12 @@ float4 encodeHdr(uint outputMode, float4 color) {
     [System.IO.File]::WriteAllText((Join-Path $userRoot 'temp\shaders\dummy.cache'), 'cache', [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText($launcherIni, "version = 0.41.0.0`r`nuserFolder = `"$userRoot`"`r`n", [System.Text.UTF8Encoding]::new($false))
 
-    return [pscustomobject]@{
-        Root = $Root
-        GameRoot = $gameRoot
-        UserRoot = $userRoot
-        LauncherIni = $launcherIni
+        return [pscustomobject]@{
+            Root = $Root
+            GameRoot = $gameRoot
+            UserRoot = $userRoot
+            LauncherIni = $launcherIni
+        }
     }
 }
 
@@ -89,7 +91,7 @@ Describe 'PowerShell syntax validation' {
             Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'scripts') -Recurse -Include '*.ps1', '*.psm1' -File
             Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'tests') -Recurse -Include '*.ps1', '*.psm1' -File
         )
-        $files.Count | Should BeGreaterThan 0
+        $files.Count | Should -BeGreaterThan 0
         foreach ($file in $files) {
             $tokens = $null
             $errors = $null
@@ -108,22 +110,22 @@ Describe 'Payload manifest and documentation consistency' {
         $manifest = InModuleScope -ModuleName 'Beam-FG.Core' {
             Assert-BeamFGPayloadIntegrity -PackageRoot (Get-BeamFGPackageRoot)
         }
-        $manifest.packageVersion | Should Be $version
+        $manifest.packageVersion | Should -Be $version
     }
 
     It 'keeps THIRD_PARTY_NOTICES.md SHA-256 hashes synchronized with payload/manifest.json' {
         $manifest = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'payload\manifest.json') -Raw | ConvertFrom-Json
         $notices = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'THIRD_PARTY_NOTICES.md') -Raw
         $matches = [regex]::Matches($notices, '(?m)^\|\s*`([^`]+\.(?:dll|asi))`(?:\s*\|\s*`[^`]+`)?\s*\|\s*`([0-9a-f]{64})`\s*\|')
-        $matches.Count | Should BeGreaterThan 0
+        $matches.Count | Should -BeGreaterThan 0
         foreach ($m in $matches) {
             $listedName = $m.Groups[1].Value.Replace('\', '/')
             $listedHash = $m.Groups[2].Value.ToLowerInvariant()
             $candidates = @($manifest.files | Where-Object {
                 $_.path -ieq $listedName -or $_.path.EndsWith("/$listedName", [System.StringComparison]::OrdinalIgnoreCase)
             })
-            $candidates.Count | Should Be 1
-            $candidates[0].sha256.ToLowerInvariant() | Should Be $listedHash
+            $candidates.Count | Should -Be 1
+            $candidates[0].sha256.ToLowerInvariant() | Should -Be $listedHash
         }
     }
 
@@ -136,23 +138,23 @@ Describe 'Payload manifest and documentation consistency' {
         $readmeBullets = @([regex]::Matches($readme, '(?m)^-\s*`([^`]+\.patch)`') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
         $readmeApply = @([regex]::Matches($readme, 'apply\s+\.\.\\([^\s`]+\.patch)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
 
-        ($scriptPatches -join ',') | Should Be ($diskPatches -join ',')
-        ($readmeBullets -join ',') | Should Be ($diskPatches -join ',')
-        ($readmeApply -join ',') | Should Be ($diskPatches -join ',')
+        ($scriptPatches -join ',') | Should -Be ($diskPatches -join ',')
+        ($readmeBullets -join ',') | Should -Be ($diskPatches -join ',')
+        ($readmeApply -join ',') | Should -Be ($diskPatches -join ',')
     }
 }
 
 Describe 'Version parsing, comparison, and release selection' {
     It 'compares semantic versions including leading-zero minor versions and prereleases' {
-        (Compare-BeamFGVersion -Left 'v1.11' -Right '1.11') | Should Be 0
-        (Compare-BeamFGVersion -Left '1.11' -Right '1.10') | Should Be 1
-        (Compare-BeamFGVersion -Left '1.09' -Right '1.9') | Should Be -1
-        (Compare-BeamFGVersion -Left '1.12-alpha.1' -Right '1.12') | Should Be -1
-        (Compare-BeamFGVersion -Left '1.12-alpha.2' -Right '1.12-alpha.10') | Should Be -1
+        (Compare-BeamFGVersion -Left 'v1.11' -Right '1.11') | Should -Be 0
+        (Compare-BeamFGVersion -Left '1.11' -Right '1.10') | Should -Be 1
+        (Compare-BeamFGVersion -Left '1.09' -Right '1.9') | Should -Be -1
+        (Compare-BeamFGVersion -Left '1.12-alpha.1' -Right '1.12') | Should -Be -1
+        (Compare-BeamFGVersion -Left '1.12-alpha.2' -Right '1.12-alpha.10') | Should -Be -1
     }
 
     It 'throws on invalid version strings' {
-        { ConvertTo-BeamFGVersion -Version 'not-a-version' } | Should Throw
+        { ConvertTo-BeamFGVersion -Version 'not-a-version' } | Should -Throw
     }
 
     It 'ignores drafts and prereleases by default and selects the newest stable release' {
@@ -172,8 +174,8 @@ Describe 'Version parsing, comparison, and release selection' {
             }
         )
         $result = Select-BeamFGRelease -CurrentVersion '1.11' -Releases $releases -IncludePrerelease $false
-        $result.UpdateAvailable | Should Be $true
-        $result.LatestVersion | Should Be '1.12'
+        $result.UpdateAvailable | Should -Be $true
+        $result.LatestVersion | Should -Be '1.12'
     }
 
     It 'throws when the newest available release is missing required assets' {
@@ -185,20 +187,20 @@ Describe 'Version parsing, comparison, and release selection' {
                 )
             }
         )
-        { Select-BeamFGRelease -CurrentVersion '1.11' -Releases $releases -IncludePrerelease $false } | Should Throw
+        { Select-BeamFGRelease -CurrentVersion '1.11' -Releases $releases -IncludePrerelease $false } | Should -Throw
     }
 }
 
 Describe 'GPU profile resolution' {
     It 'maps compute capabilities and adapter names correctly' {
         InModuleScope -ModuleName 'Beam-FG.Core' {
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 2080 Ti' -ComputeCapability '7.5').Profile | Should Be 'LegacyRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 3080' -ComputeCapability '8.6').Profile | Should Be 'LegacyRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 4090' -ComputeCapability '8.9').Profile | Should Be 'NativeRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 5090' -ComputeCapability '12.0').Profile | Should Be 'NativeRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 4070' -ComputeCapability '').Profile | Should Be 'NativeRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 3060' -ComputeCapability '').Profile | Should Be 'LegacyRTX'
-            (Resolve-NvidiaRtxAdapterProfile -Name 'AMD Radeon RX 7900 XTX' -ComputeCapability '') | Should BeNullOrEmpty
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 2080 Ti' -ComputeCapability '7.5').Profile | Should -Be 'LegacyRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 3080' -ComputeCapability '8.6').Profile | Should -Be 'LegacyRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 4090' -ComputeCapability '8.9').Profile | Should -Be 'NativeRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 5090' -ComputeCapability '12.0').Profile | Should -Be 'NativeRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 4070' -ComputeCapability '').Profile | Should -Be 'NativeRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'NVIDIA GeForce RTX 3060' -ComputeCapability '').Profile | Should -Be 'LegacyRTX'
+            (Resolve-NvidiaRtxAdapterProfile -Name 'AMD Radeon RX 7900 XTX' -ComputeCapability '') | Should -BeNullOrEmpty
         }
     }
 
@@ -208,80 +210,81 @@ Describe 'GPU profile resolution' {
                 [pscustomobject]@{ Name = 'NVIDIA GeForce RTX 3080'; ComputeCapability = '8.6' },
                 [pscustomobject]@{ Name = 'NVIDIA GeForce RTX 4090'; ComputeCapability = '8.9' }
             )
-            { Select-NvidiaRtxProfile -Adapters $adapters } | Should Throw
+            { Select-NvidiaRtxProfile -Adapters $adapters } | Should -Throw
         }
     }
 }
 
 Describe 'Isolated mock BeamNG install, recovery, reinstall, uninstall, and conflict handling' {
-    Mock Assert-BeamNGClosed -ModuleName 'Beam-FG.Core' {}
-    $profiles = @('Universal', 'NativeRTX', 'LegacyRTX')
-    foreach ($profile in $profiles) {
-        It "installs, verifies, recovers state, reinstalls, and cleanly uninstalls profile $profile" {
-            $tempRoot = Join-Path $env:TEMP ('BeamFG-Test-' + [Guid]::NewGuid().ToString('N'))
-            try {
-                $mock = New-MockBeamNGEnvironment -Root $tempRoot
-                $state = Install-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -Profile $profile -SkipRestorePoint
-                $state.profile | Should Be $profile
+    BeforeAll {
+        Mock Assert-BeamNGClosed -ModuleName 'Beam-FG.Core' {}
+    }
 
-                $layoutText = [System.IO.File]::ReadAllText((Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\layout.json'))
-                $layoutText | Should Match '\(2×\)'
-                $layoutText | Should Match 'BeamNGFramePacerEnabled'
-                $layoutText | Should Match 'BeamNGFramePacerTargetFps'
-                $layoutText | Should Match 'BngSlider'
-                $layoutText | Should Match '"min":\s*20'
-                $layoutText | Should Match '"max":\s*240'
-                (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'mods\unpacked\Beam-FG\lua\ge\extensions\beamFGLifecycle.lua')) | Should Be $true
+    It "installs, verifies, recovers state, reinstalls, and cleanly uninstalls profile <_>" -ForEach @('Universal', 'NativeRTX', 'LegacyRTX') {
+        $profileName = $_
+        $tempRoot = Join-Path $env:TEMP ('BeamFG-Test-' + [Guid]::NewGuid().ToString('N'))
+        try {
+            $mock = New-MockBeamNGEnvironment -Root $tempRoot
+            $state = Install-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -Profile $profileName -SkipRestorePoint
+            $state.profile | Should -Be $profileName
 
-                $status = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-                $status.installed | Should Be $true
-                $status.healthy | Should Be $true
-                (Test-Path -LiteralPath $status.statePath -PathType Leaf) | Should Be $true
+            $layoutText = [System.IO.File]::ReadAllText((Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\layout.json'))
+            $layoutText | Should -Match '\(2\u00D7\)'
+            $layoutText | Should -Match 'BeamNGFramePacerEnabled'
+            $layoutText | Should -Match 'BeamNGFramePacerTargetFps'
+            $layoutText | Should -Match 'BngSlider'
+            $layoutText | Should -Match '"min":\s*20'
+            $layoutText | Should -Match '"max":\s*240'
+            (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl')) | Should -Be $true
+            (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'mods\unpacked\Beam-FG\lua\ge\extensions\beamFGLifecycle.lua')) | Should -Be $true
 
-                # Sync native diagnostic logging keeps status healthy
-                Sync-BeamFGNativeDiagnosticLogging -GameRoot $mock.GameRoot -UserRoot $mock.UserRoot | Out-Null
-                (Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni).healthy | Should Be $true
+            $status = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
+            $status.installed | Should -Be $true
+            $status.healthy | Should -Be $true
+            (Test-Path -LiteralPath $status.statePath -PathType Leaf) | Should -Be $true
 
-                # Delete primary state and verify backup recovery returns an existing statePath
-                Remove-Item -LiteralPath $status.primaryStatePath -Force
-                $recovered = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-                $recovered.installed | Should Be $true
-                $recovered.stateRecoveredFromBackup | Should Be $true
-                (Test-Path -LiteralPath $recovered.statePath -PathType Leaf) | Should Be $true
+            # Sync native diagnostic logging keeps status healthy
+            Sync-BeamFGNativeDiagnosticLogging -GameRoot $mock.GameRoot -UserRoot $mock.UserRoot | Out-Null
+            (Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni).healthy | Should -Be $true
 
-                # Persist user settings and verify Reinstall preserves them
-                $settingsPath = Join-Path $mock.UserRoot 'settings\settings.json'
-                $settingsJson = '{ "GraphicAntialiasType": "dlss", "GraphicUpscalingQuality": "quality", "BeamNGFrameGenerationEnabled": true, "BeamNGFrameGenerationMultiplier": 3, "BeamNGFramePacerEnabled": true, "BeamNGFramePacerTargetFps": 80 }'
-                [System.IO.File]::WriteAllText($settingsPath, $settingsJson, [System.Text.UTF8Encoding]::new($false))
+            # Delete primary state and verify backup recovery returns an existing statePath
+            Remove-Item -LiteralPath $status.primaryStatePath -Force
+            $recovered = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
+            $recovered.installed | Should -Be $true
+            $recovered.stateRecoveredFromBackup | Should -Be $true
+            (Test-Path -LiteralPath $recovered.statePath -PathType Leaf) | Should -Be $true
 
-                $reinstalled = Reinstall-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-                $reinstalled.profile | Should Be $profile
-                $postSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-                [bool]$postSettings.BeamNGFrameGenerationEnabled | Should Be $true
-                [int]$postSettings.BeamNGFrameGenerationMultiplier | Should Be 3
-                [bool]$postSettings.BeamNGFramePacerEnabled | Should Be $true
-                [int]$postSettings.BeamNGFramePacerTargetFps | Should Be 80
+            # Persist user settings and verify Reinstall preserves them
+            $settingsPath = Join-Path $mock.UserRoot 'settings\settings.json'
+            $settingsJson = '{ "GraphicAntialiasType": "dlss", "GraphicUpscalingQuality": "quality", "BeamNGFrameGenerationEnabled": true, "BeamNGFrameGenerationMultiplier": 3, "BeamNGFramePacerEnabled": true, "BeamNGFramePacerTargetFps": 80 }'
+            [System.IO.File]::WriteAllText($settingsPath, $settingsJson, [System.Text.UTF8Encoding]::new($false))
 
-                # Uninstall cleanly removes overrides, settings keys, and residue
-                $uninstall = Uninstall-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -SkipRestorePoint
-                $uninstall.restored | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $mock.GameRoot 'Bin64\dxgi.dll')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\layout.json')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\conditions.js')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl')) | Should Be $false
-                $finalSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-                ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFrameGenerationEnabled') | Should Be $false
-                ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFrameGenerationMultiplier') | Should Be $false
-                ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFramePacerEnabled') | Should Be $false
-                ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFramePacerTargetFps') | Should Be $false
+            $reinstalled = Reinstall-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
+            $reinstalled.profile | Should -Be $profileName
+            $postSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+            [bool]$postSettings.BeamNGFrameGenerationEnabled | Should -Be $true
+            [int]$postSettings.BeamNGFrameGenerationMultiplier | Should -Be 3
+            [bool]$postSettings.BeamNGFramePacerEnabled | Should -Be $true
+            [int]$postSettings.BeamNGFramePacerTargetFps | Should -Be 80
 
-                $finalStatus = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-                $finalStatus.installed | Should Be $false
-                $finalStatus.hasResidue | Should Be $false
-            } finally {
-                if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
-            }
+            # Uninstall cleanly removes overrides, settings keys, and residue
+            $uninstall = Uninstall-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -SkipRestorePoint
+            $uninstall.restored | Should -Be $true
+            (Test-Path -LiteralPath (Join-Path $mock.GameRoot 'Bin64\dxgi.dll')) | Should -Be $false
+            (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\layout.json')) | Should -Be $false
+            (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'ui\ui-vue\src\modules\options\runtime\conditions.js')) | Should -Be $false
+            (Test-Path -LiteralPath (Join-Path $mock.UserRoot 'shaders\common\postFx\hdr\hdrEncode.h.hlsl')) | Should -Be $false
+            $finalSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+            ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFrameGenerationEnabled') | Should -Be $false
+            ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFrameGenerationMultiplier') | Should -Be $false
+            ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFramePacerEnabled') | Should -Be $false
+            ($finalSettings.PSObject.Properties.Name -contains 'BeamNGFramePacerTargetFps') | Should -Be $false
+
+            $finalStatus = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
+            $finalStatus.installed | Should -Be $false
+            $finalStatus.hasResidue | Should -Be $false
+        } finally {
+            if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
         }
     }
 
@@ -290,7 +293,7 @@ Describe 'Isolated mock BeamNG install, recovery, reinstall, uninstall, and conf
         try {
             $mock = New-MockBeamNGEnvironment -Root $tempRoot
             [System.IO.File]::WriteAllText((Join-Path $mock.GameRoot 'Bin64\dxgi.dll'), 'third-party-proxy')
-            { Install-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -Profile 'Universal' -SkipRestorePoint } | Should Throw 'conflicting'
+            { Install-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -Profile 'Universal' -SkipRestorePoint } | Should -Throw '*conflicting*'
         } finally {
             if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
         }
@@ -331,13 +334,13 @@ Describe 'Isolated mock BeamNG install, recovery, reinstall, uninstall, and conf
             [System.IO.File]::WriteAllText($legacyStatePath, ($legacyState | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
 
             $status = Get-BeamFGStatus -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-            $status.installed | Should Be $true
-            $status.statePath | Should Be $legacyStatePath
+            $status.installed | Should -Be $true
+            $status.statePath | Should -Be $legacyStatePath
 
             $res = Uninstall-BeamFG -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni -SkipRestorePoint
-            $res.restored | Should Be $true
-            (Test-Path -LiteralPath $dummyTarget) | Should Be $false
-            (Test-Path -LiteralPath $legacyStatePath) | Should Be $false
+            $res.restored | Should -Be $true
+            (Test-Path -LiteralPath $dummyTarget) | Should -Be $false
+            (Test-Path -LiteralPath $legacyStatePath) | Should -Be $false
         } finally {
             if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
         }
@@ -345,13 +348,16 @@ Describe 'Isolated mock BeamNG install, recovery, reinstall, uninstall, and conf
 }
 
 Describe 'Restore points, diagnostics, and update archive validation' {
-    Mock Assert-BeamNGClosed -ModuleName 'Beam-FG.Core' {}
+    BeforeAll {
+        Mock Assert-BeamNGClosed -ModuleName 'Beam-FG.Core' {}
+    }
+
     It 'creates, lists (skipping corrupt metadata), and deletes restore points' {
         $tempRoot = Join-Path $env:TEMP ('BeamFG-RP-' + [Guid]::NewGuid().ToString('N'))
         try {
             $mock = New-MockBeamNGEnvironment -Root $tempRoot
             $created = New-BeamFGRestorePoint -UserRoot $mock.UserRoot -Reason 'manual' -Label 'Test Point' -GameRoot $mock.GameRoot -LauncherIni $mock.LauncherIni
-            $created | Should Not BeNullOrEmpty
+            $created | Should -Not -BeNullOrEmpty
 
             # Inject a corrupt restore point with malformed createdAt
             $badDir = Join-Path $mock.UserRoot 'Beam-FG\restore-points\corrupt-point'
@@ -360,11 +366,11 @@ Describe 'Restore points, diagnostics, and update archive validation' {
             [System.IO.File]::WriteAllText((Join-Path $badDir 'metadata.json'), '{ "schemaVersion": 1, "createdAt": "NOT_A_DATE" }')
 
             $points = @(Get-BeamFGRestorePoints -UserRoot $mock.UserRoot)
-            $points.Count | Should Be 1
-            $points[0].id | Should Be $created.id
+            $points.Count | Should -Be 1
+            $points[0].id | Should -Be $created.id
 
             Remove-BeamFGRestorePoint -UserRoot $mock.UserRoot -Id $created.id
-            @(Get-BeamFGRestorePoints -UserRoot $mock.UserRoot).Count | Should Be 0
+            @(Get-BeamFGRestorePoints -UserRoot $mock.UserRoot).Count | Should -Be 0
         } finally {
             if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
         }
@@ -373,15 +379,15 @@ Describe 'Restore points, diagnostics, and update archive validation' {
     It 'sanitizes user profile paths, reports environment warnings, and exports a sanitized diagnostic bundle' {
         $raw = 'Path=C:\Users\Alice\AppData\Local\BeamNG Json="C:\\Users\\Alice\\Documents\\test.log" Posix=C:/Users/Alice/foo'
         $sanitized = Protect-BeamFGDiagnosticText -Text $raw -UserProfilePath 'C:\Users\Alice' -UserName 'Alice'
-        $sanitized | Should Not Match 'Alice'
-        $sanitized | Should Match '%USERPROFILE%'
+        $sanitized | Should -Not -Match 'Alice'
+        $sanitized | Should -Match '%USERPROFILE%'
 
         $tempRoot = Join-Path $env:TEMP ('BeamFG-Diag-' + [Guid]::NewGuid().ToString('N'))
         try {
             $mock = New-MockBeamNGEnvironment -Root $tempRoot
             [System.IO.File]::WriteAllText((Join-Path $mock.GameRoot 'Bin64\ReShade.ini'), '')
             $envInfo = Get-BeamFGEnvironmentDiagnostics -GameRoot $mock.GameRoot
-            $envInfo.thirdPartyIndicators | Should Match 'ReShade.ini'
+            ($envInfo.thirdPartyIndicators -join ',') | Should -Match 'ReShade\.ini'
 
             $fakeEnv = [pscustomobject]@{
                 osBuild = 18362
@@ -393,12 +399,12 @@ Describe 'Restore points, diagnostics, and update archive validation' {
             }
             $fakeStatus = [pscustomobject]@{ installed = $false; hasResidue = $true; version = '1.11'; gameRoot = $mock.GameRoot }
             $summary = Get-BeamFGDiagnosticSummary -Status $fakeStatus -Environment $fakeEnv
-            $summary.warnings.Count | Should Be 5
+            $summary.warnings.Count | Should -Be 5
 
             $logPath = Join-Path $mock.UserRoot 'beamng.log'
             [System.IO.File]::WriteAllText($logPath, "loaded $($env:USERPROFILE)\test.json`r`n", [System.Text.UTF8Encoding]::new($false))
             $bundle = Export-BeamFGDiagnosticBundle -PackageRoot $script:RepoRoot -GameRoot $mock.GameRoot -UserRoot $mock.UserRoot -Status $fakeStatus
-            (Test-Path -LiteralPath $bundle.path -PathType Leaf) | Should Be $true
+            (Test-Path -LiteralPath $bundle.path -PathType Leaf) | Should -Be $true
 
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             $zip = [System.IO.Compression.ZipFile]::OpenRead($bundle.path)
@@ -408,9 +414,9 @@ Describe 'Restore points, diagnostics, and update archive validation' {
                 $reader = New-Object System.IO.StreamReader($reportEntry.Open())
                 try { $reportText = $reader.ReadToEnd() } finally { $reader.Dispose() }
                 $reportObj = $reportText | ConvertFrom-Json
-                [bool]$reportObj.pathsSanitized | Should Be $true
+                [bool]$reportObj.pathsSanitized | Should -Be $true
                 if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
-                    $reportText.ToLowerInvariant().Contains($env:USERPROFILE.ToLowerInvariant()) | Should Be $false
+                    $reportText.ToLowerInvariant().Contains($env:USERPROFILE.ToLowerInvariant()) | Should -Be $false
                 }
             } finally {
                 $zip.Dispose()
@@ -459,24 +465,24 @@ Describe 'Restore points, diagnostics, and update archive validation' {
 
             $validZip = Join-Path $tempRoot 'valid.zip'
             $validSha = Write-TestZip -ZipPath $validZip -Entries $required
-            (Assert-BeamFGUpdateArchive -ZipPath $validZip -ChecksumPath $validSha -ExpectedVersion '1.11').Version | Should Be '1.11'
+            (Assert-BeamFGUpdateArchive -ZipPath $validZip -ChecksumPath $validSha -ExpectedVersion '1.11').Version | Should -Be '1.11'
 
             # Tampered checksum
             $badSha = Join-Path $tempRoot 'bad.sha256'
             [System.IO.File]::WriteAllText($badSha, ('0' * 64) + "  valid.zip`n")
-            { Assert-BeamFGUpdateArchive -ZipPath $validZip -ChecksumPath $badSha -ExpectedVersion '1.11' } | Should Throw
+            { Assert-BeamFGUpdateArchive -ZipPath $validZip -ChecksumPath $badSha -ExpectedVersion '1.11' } | Should -Throw
 
             # Missing required file (Beam-FG-Manager.ps1)
             $missingZip = Join-Path $tempRoot 'missing.zip'
             $missingEntries = @($required | Where-Object { $_ -ne 'Beam-FG/manager/Beam-FG-Manager.ps1' })
             $missingSha = Write-TestZip -ZipPath $missingZip -Entries $missingEntries
-            { Assert-BeamFGUpdateArchive -ZipPath $missingZip -ChecksumPath $missingSha -ExpectedVersion '1.11' } | Should Throw
+            { Assert-BeamFGUpdateArchive -ZipPath $missingZip -ChecksumPath $missingSha -ExpectedVersion '1.11' } | Should -Throw
 
             # Path traversal entry
             $travZip = Join-Path $tempRoot 'traversal.zip'
             $travEntries = $required + @('Beam-FG/../evil.txt')
             $travSha = Write-TestZip -ZipPath $travZip -Entries $travEntries
-            { Assert-BeamFGUpdateArchive -ZipPath $travZip -ChecksumPath $travSha -ExpectedVersion '1.11' } | Should Throw
+            { Assert-BeamFGUpdateArchive -ZipPath $travZip -ChecksumPath $travSha -ExpectedVersion '1.11' } | Should -Throw
         } finally {
             if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
         }
