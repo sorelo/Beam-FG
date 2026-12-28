@@ -1,6 +1,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'Core\Beam-FG.Json.ps1')
+
 $script:SettingsFileName = 'manager-settings.json'
 $script:DiagnosticLogLimit = 7
 $script:DiagnosticLogSizeLimit = 2MB
@@ -117,12 +119,208 @@ function Write-BeamFGDiagnosticLog {
     return $path
 }
 
+function Sync-BeamFGNativeDiagnosticLogging {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$GameRoot,
+        [Parameter(Mandatory)][string]$UserRoot
+    )
+
+    $settings = Get-BeamFGManagerSettings -UserRoot $UserRoot
+    return Set-BeamFGNativeDiagnosticLogging -GameRoot $GameRoot -Enabled ([bool]$settings.advancedDiagnostics)
+}
+
+function Protect-BeamFGDiagnosticText {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [string]$UserProfilePath = $env:USERPROFILE,
+        [string]$UserName = $env:USERNAME
+    )
+
+    if ([string]::IsNullOrEmpty($Text)) { return $Text }
+    $result = $Text
+
+    if (-not [string]::IsNullOrWhiteSpace($UserProfilePath)) {
+        $normalized = $UserProfilePath.TrimEnd('\', '/')
+        $jsonEscaped = $normalized.Replace('\', '\\')
+        $forwardSlash = $normalized.Replace('\', '/')
+        foreach ($candidate in @($jsonEscaped, $normalized, $forwardSlash) | Select-Object -Unique) {
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+                $result = [regex]::Replace(
+                    $result,
+                    [regex]::Escape($candidate),
+                    '%USERPROFILE%',
+                    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+                )
+            }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($UserName)) {
+        $escapedUser = [regex]::Escape($UserName)
+        $result = [regex]::Replace(
+            $result,
+            "\\\\Users\\\\$escapedUser(?=\\\\|`"|\s|$)",
+            '\\Users\\<USER>',
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
+        $result = [regex]::Replace(
+            $result,
+            "\\Users\\$escapedUser(?=\\|`"|\s|$)",
+            '\Users\<USER>',
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
+        $result = [regex]::Replace(
+            $result,
+            "/Users/$escapedUser(?=/|`"|\s|$)",
+            '/Users/<USER>',
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
+    }
+
+    return $result
+}
+
+function Get-AdapterRegistryVramMap {
+    $map = [System.Collections.Generic.Dictionary[string, long]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $classPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    if (-not (Test-Path -LiteralPath $classPath)) { return $map }
+
+    foreach ($subKey in @(Get-ChildItem -LiteralPath $classPath -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' })) {
+        try {
+            $props = Get-ItemProperty -LiteralPath $subKey.PSPath -ErrorAction Stop
+            if ($props.PSObject.Properties.Name -notcontains 'HardwareInformation.qwMemorySize') { continue }
+            $rawMem = $props.'HardwareInformation.qwMemorySize'
+            [long]$memBytes = 0
+            if ($rawMem -is [byte[]] -and $rawMem.Length -ge 8) {
+                $memBytes = [long][BitConverter]::ToUInt64($rawMem, 0)
+            } elseif ($rawMem -is [uint64] -or $rawMem -is [int64] -or $rawMem -is [uint32] -or $rawMem -is [int32]) {
+                $memBytes = [long]$rawMem
+            }
+            if ($memBytes -le 0) { continue }
+
+            $names = [System.Collections.Generic.List[string]]::new()
+            if ($props.PSObject.Properties.Name -contains 'DriverDesc' -and -not [string]::IsNullOrWhiteSpace([string]$props.DriverDesc)) {
+                $names.Add(([string]$props.DriverDesc).Trim())
+            }
+            if ($props.PSObject.Properties.Name -contains 'HardwareInformation.AdapterString') {
+                $rawName = $props.'HardwareInformation.AdapterString'
+                $adapterString = if ($rawName -is [byte[]]) {
+                    [System.Text.Encoding]::Unicode.GetString($rawName).Trim([char]0, ' ')
+                } else {
+                    ([string]$rawName).Trim()
+                }
+                if (-not [string]::IsNullOrWhiteSpace($adapterString)) { $names.Add($adapterString) }
+            }
+            foreach ($n in $names) {
+                if (-not $map.ContainsKey($n) -or $memBytes -gt $map[$n]) {
+                    $map[$n] = $memBytes
+                }
+            }
+        } catch {
+            # Ignore unreadable adapter registry entries.
+        }
+    }
+    return $map
+}
+
+function Get-BeamFGEnvironmentDiagnostics {
+    [CmdletBinding()]
+    param([string]$GameRoot)
+
+    $osBuild = 0
+    try { $osBuild = [int][Environment]::OSVersion.Version.Build } catch { $osBuild = 0 }
+    $osBuildSupported = ($osBuild -ge 19041)
+
+    $hagsStatus = 'Unknown'
+    try {
+        $gdKey = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue
+        if ($null -ne $gdKey -and $gdKey.PSObject.Properties.Name -contains 'HwSchMode') {
+            switch ([int]$gdKey.HwSchMode) {
+                2 { $hagsStatus = 'Enabled' }
+                1 { $hagsStatus = 'Disabled' }
+                default { $hagsStatus = 'Unknown' }
+            }
+        }
+    } catch {
+        $hagsStatus = 'Unknown'
+    }
+
+    $beamNGRunning = $false
+    try {
+        $beamNGRunning = ($null -ne (Get-Process -Name 'BeamNG.drive.x64' -ErrorAction SilentlyContinue))
+    } catch {
+        $beamNGRunning = $false
+    }
+
+    $gpus = @()
+    try {
+        $vramMap = Get-AdapterRegistryVramMap
+        $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object {
+            $gpuName = ([string]$_.Name).Trim()
+            [long]$fallbackBytes = 0
+            if ($null -ne $_.AdapterRAM) {
+                $fallbackBytes = [long]([uint64]$_.AdapterRAM)
+            }
+            [long]$ramBytes = if ($vramMap.ContainsKey($gpuName)) { $vramMap[$gpuName] } else { $fallbackBytes }
+            [pscustomobject][ordered]@{
+                name = $gpuName
+                driverVersion = [string]$_.DriverVersion
+                adapterRam = $ramBytes
+                adapterRamBytes = $ramBytes
+                adapterRamGB = [Math]::Round(($ramBytes / 1GB), 1)
+            }
+        })
+    } catch {
+        $gpus = @([pscustomobject][ordered]@{
+            name = 'Unavailable'
+            driverVersion = $null
+            adapterRam = [long]0
+            adapterRamBytes = [long]0
+            adapterRamGB = 0.0
+        })
+    }
+
+    $thirdPartyIndicators = [System.Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($GameRoot)) {
+        try {
+            $binRoot = Join-Path $GameRoot 'Bin64'
+            if (Test-Path -LiteralPath $binRoot -PathType Container) {
+                foreach ($indicator in @('ReShade.ini', 'ReShade.log', 'SpecialK.ini', 'SpecialK64.dll', 'dxgi.ini')) {
+                    if (Test-Path -LiteralPath (Join-Path $binRoot $indicator) -PathType Leaf) {
+                        $thirdPartyIndicators.Add($indicator)
+                    }
+                }
+            }
+        } catch {
+            # Non-fatal environment probe.
+        }
+    }
+
+    return [pscustomobject][ordered]@{
+        osBuild = $osBuild
+        osBuildSupported = $osBuildSupported
+        hagsStatus = $hagsStatus
+        beamNGRunning = $beamNGRunning
+        gpus = $gpus
+        thirdPartyIndicators = $thirdPartyIndicators.ToArray()
+    }
+}
+
 function Get-BeamFGDiagnosticSummary {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Status)
+    param(
+        [Parameter(Mandatory)]$Status,
+        $Environment
+    )
     $issues = [System.Collections.Generic.List[string]]::new()
+    $warnings = [System.Collections.Generic.List[string]]::new()
     if (-not [bool]$Status.installed) {
         $health = 'Not installed'
+        if ($Status.PSObject.Properties.Name -contains 'hasResidue' -and [bool]$Status.hasResidue) {
+            $warnings.Add('Leftover Beam-FG files or settings detected.')
+        }
     } elseif ([bool]$Status.healthy) {
         $health = 'Installed and healthy'
     } else {
@@ -132,16 +330,44 @@ function Get-BeamFGDiagnosticSummary {
             foreach ($check in @($Status.checks | Where-Object { -not [bool]$_.matchesInstalled })) { $issues.Add("Missing or modified: $($check.destination)") }
         }
     }
+
+    $envInfo = $Environment
+    if ($null -eq $envInfo -and $Status.PSObject.Properties.Name -contains 'gameRoot' -and -not [string]::IsNullOrWhiteSpace([string]$Status.gameRoot)) {
+        try { $envInfo = Get-BeamFGEnvironmentDiagnostics -GameRoot ([string]$Status.gameRoot) } catch { $envInfo = $null }
+    }
+    if ($null -ne $envInfo) {
+        if ($envInfo.PSObject.Properties.Name -contains 'osBuildSupported' -and -not [bool]$envInfo.osBuildSupported) {
+            $warnings.Add("Windows build $($envInfo.osBuild) is older than the required build 19041 (Windows 10 2004+).")
+        }
+        if ($envInfo.PSObject.Properties.Name -contains 'hagsStatus' -and [string]$envInfo.hagsStatus -eq 'Disabled') {
+            $warnings.Add('Hardware-accelerated GPU scheduling (HAGS) is disabled. DLSS-G requires HAGS enabled.')
+        }
+        if ($envInfo.PSObject.Properties.Name -contains 'beamNGRunning' -and [bool]$envInfo.beamNGRunning) {
+            $warnings.Add('BeamNG.drive is currently running. Close it before installing, updating, or uninstalling.')
+        }
+        if ($envInfo.PSObject.Properties.Name -contains 'thirdPartyIndicators') {
+            foreach ($indicator in @($envInfo.thirdPartyIndicators)) {
+                $warnings.Add("Third-party injector indicator detected in Bin64: $indicator")
+            }
+        }
+    }
+
     return [pscustomobject][ordered]@{
         health = $health
         version = [string]$Status.version
         profile = if ($Status.PSObject.Properties.Name -contains 'profile') { [string]$Status.profile } else { $null }
         issues = $issues.ToArray()
+        warnings = $warnings.ToArray()
     }
 }
 
 function Copy-DiagnosticTextTail {
-    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination, [int]$Lines = $script:DiagnosticTextTailLines)
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [int]$Lines = $script:DiagnosticTextTailLines,
+        [switch]$Sanitize
+    )
     if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return $false }
 
     $tail = [System.Collections.Generic.Queue[string]]::new()
@@ -152,7 +378,11 @@ function Copy-DiagnosticTextTail {
         try {
             while (-not $reader.EndOfStream) {
                 if ($tail.Count -ge $Lines) { $null = $tail.Dequeue() }
-                $tail.Enqueue($reader.ReadLine())
+                $line = $reader.ReadLine()
+                if ($Sanitize -and $null -ne $line) {
+                    $line = Protect-BeamFGDiagnosticText -Text $line
+                }
+                $tail.Enqueue($line)
             }
         } finally {
             $reader.Dispose()
@@ -165,11 +395,29 @@ function Copy-DiagnosticTextTail {
     return $true
 }
 
+function Copy-SanitizedDiagnosticFile {
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [switch]$Sanitize
+    )
+    if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return $false }
+    if (-not $Sanitize) {
+        Copy-Item -LiteralPath $Source -Destination $Destination -Force
+        return $true
+    }
+    $text = [System.IO.File]::ReadAllText($Source, [System.Text.Encoding]::UTF8)
+    $sanitized = Protect-BeamFGDiagnosticText -Text $text
+    [System.IO.File]::WriteAllText($Destination, $sanitized, [System.Text.UTF8Encoding]::new($false))
+    return $true
+}
+
 function Get-BeamFGNativeDiagnosticLogs {
     param([Parameter(Mandatory)][string]$GameRoot)
 
     $binRoot = Join-Path $GameRoot 'Bin64'
     $rendererLogRoot = Join-Path $binRoot 'FGNGEngine\logs'
+    $beamFgLogRoot = Join-Path $binRoot 'Beam-FG\logs'
     $files = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
 
     if (Test-Path -LiteralPath $binRoot -PathType Container) {
@@ -191,9 +439,11 @@ function Get-BeamFGNativeDiagnosticLogs {
             $files.Add($file)
         }
     }
-    if (Test-Path -LiteralPath $rendererLogRoot -PathType Container) {
-        foreach ($file in @(Get-ChildItem -LiteralPath $rendererLogRoot -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(log|json|jsonl)$' })) {
-            $files.Add($file)
+    foreach ($logDir in @($rendererLogRoot, $beamFgLogRoot)) {
+        if (Test-Path -LiteralPath $logDir -PathType Container) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $logDir -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(log|json|jsonl)$' })) {
+                $files.Add($file)
+            }
         }
     }
 
@@ -227,7 +477,7 @@ function Get-BeamFGBeamNGSettingsSnapshot {
     if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { return $null }
 
     try {
-        $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+        $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
     } catch {
         return [pscustomobject][ordered]@{ error = $_.Exception.Message }
     }
@@ -243,9 +493,13 @@ function Get-BeamFGBeamNGSettingsSnapshot {
         'GraphicDisplayRefreshRate',
         'GraphicFullscreen',
         'BeamNGFrameGenerationEnabled',
-        'BeamNGFrameGenerationMultiplier'
+        'BeamNGFrameGenerationMultiplier',
+        'BeamNGFramePacerEnabled',
+        'BeamNGFramePacerTargetFps'
     )) {
-        if ($settings.PSObject.Properties.Name -contains $name) { $snapshot[$name] = $settings.$name }
+        if (Test-BeamFGJsonProperty -Object $settings -Name $name) {
+            $snapshot[$name] = Get-BeamFGJsonProperty -Object $settings -Name $name
+        }
     }
     return [pscustomobject]$snapshot
 }
@@ -256,57 +510,56 @@ function Export-BeamFGDiagnosticBundle {
         [Parameter(Mandatory)][string]$PackageRoot,
         [Parameter(Mandatory)][string]$GameRoot,
         [Parameter(Mandatory)][string]$UserRoot,
-        [Parameter(Mandatory)]$Status
+        [Parameter(Mandatory)]$Status,
+        [switch]$IncludeRawPaths
     )
+    $sanitize = -not $IncludeRawPaths
     $diagnosticRoot = Get-BeamFGDiagnosticRoot -UserRoot $UserRoot
     $exportsRoot = Join-Path $diagnosticRoot 'exports'
     $stageRoot = Join-Path $diagnosticRoot ('working-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stageRoot,$exportsRoot -Force | Out-Null
     try {
-        $gpu = @()
-        try {
-            $gpu = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object {
-                [pscustomobject][ordered]@{ name = [string]$_.Name; driverVersion = [string]$_.DriverVersion; adapterRam = [long]$_.AdapterRAM }
-            })
-        } catch {
-            $gpu = @([pscustomobject]@{ name = 'Unavailable'; driverVersion = $null; adapterRam = 0 })
-        }
+        $environment = Get-BeamFGEnvironmentDiagnostics -GameRoot $GameRoot
         $report = [pscustomobject][ordered]@{
             schemaVersion = 1
             createdAt = (Get-Date).ToString('o')
             beamFGVersion = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw).Trim()
             operatingSystem = [Environment]::OSVersion.VersionString
             powershellVersion = $PSVersionTable.PSVersion.ToString()
-            gpu = $gpu
+            pathsSanitized = $sanitize
+            gpu = @($environment.gpus)
+            environment = $environment
             gameRoot = [System.IO.Path]::GetFullPath($GameRoot)
             userRoot = [System.IO.Path]::GetFullPath($UserRoot)
-            summary = Get-BeamFGDiagnosticSummary -Status $Status
+            summary = Get-BeamFGDiagnosticSummary -Status $Status -Environment $environment
             status = $Status
             advancedDiagnostics = [bool](Get-BeamFGManagerSettings -UserRoot $UserRoot).advancedDiagnostics
         }
-        [System.IO.File]::WriteAllText((Join-Path $stageRoot 'report.json'), ($report | ConvertTo-Json -Depth 30), [System.Text.UTF8Encoding]::new($false))
+        $reportJson = $report | ConvertTo-Json -Depth 30
+        if ($sanitize) { $reportJson = Protect-BeamFGDiagnosticText -Text $reportJson }
+        [System.IO.File]::WriteAllText((Join-Path $stageRoot 'report.json'), $reportJson, [System.Text.UTF8Encoding]::new($false))
 
         $settingsPath = Join-Path (Join-Path $UserRoot 'Beam-FG') $script:SettingsFileName
         if (Test-Path -LiteralPath $settingsPath -PathType Leaf) { Copy-Item -LiteralPath $settingsPath -Destination (Join-Path $stageRoot 'manager-settings.json') -Force }
         $manifestPath = Join-Path $PackageRoot 'payload\manifest.json'
         if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $stageRoot 'payload-manifest.json') -Force }
         if ($Status.PSObject.Properties.Name -contains 'statePath' -and -not [string]::IsNullOrWhiteSpace([string]$Status.statePath) -and (Test-Path -LiteralPath ([string]$Status.statePath) -PathType Leaf)) {
-            Copy-Item -LiteralPath ([string]$Status.statePath) -Destination (Join-Path $stageRoot 'install-state.json') -Force
+            Copy-SanitizedDiagnosticFile -Source ([string]$Status.statePath) -Destination (Join-Path $stageRoot 'install-state.json') -Sanitize:$sanitize | Out-Null
         }
 
         $beamngLogsRoot = Join-Path $stageRoot 'beamng-logs'
         New-Item -ItemType Directory -Path $beamngLogsRoot -Force | Out-Null
         foreach ($name in @('beamng.log','beamng.1.log')) {
-            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot $name) -Destination (Join-Path $beamngLogsRoot $name) | Out-Null
+            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot $name) -Destination (Join-Path $beamngLogsRoot $name) -Sanitize:$sanitize | Out-Null
         }
         foreach ($name in @('beamng-launcher.log','beamng-launcher.1.log')) {
-            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot $name) -Destination (Join-Path $beamngLogsRoot $name) | Out-Null
+            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot $name) -Destination (Join-Path $beamngLogsRoot $name) -Sanitize:$sanitize | Out-Null
         }
 
         $shutdownRoot = Join-Path $stageRoot 'shutdown'
         New-Item -ItemType Directory -Path $shutdownRoot -Force | Out-Null
         foreach ($name in @('frame_generation_shutdown.log','frame_generation_shutdown.signal','frame_generation_runtime.state')) {
-            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot "temp\$name") -Destination (Join-Path $shutdownRoot $name) | Out-Null
+            Copy-DiagnosticTextTail -Source (Join-Path $UserRoot "temp\$name") -Destination (Join-Path $shutdownRoot $name) -Sanitize:$sanitize | Out-Null
         }
 
         $settingsSnapshot = Get-BeamFGBeamNGSettingsSnapshot -UserRoot $UserRoot
@@ -319,9 +572,11 @@ function Export-BeamFGDiagnosticBundle {
 
         $crashDumps = @(Get-BeamFGCrashDumpMetadata)
         if ($crashDumps.Count -gt 0) {
+            $crashJson = $crashDumps | ConvertTo-Json -Depth 10
+            if ($sanitize) { $crashJson = Protect-BeamFGDiagnosticText -Text $crashJson }
             [System.IO.File]::WriteAllText(
                 (Join-Path $stageRoot 'crash-dumps.json'),
-                ($crashDumps | ConvertTo-Json -Depth 10),
+                $crashJson,
                 [System.Text.UTF8Encoding]::new($false))
         }
 
@@ -334,7 +589,7 @@ function Export-BeamFGDiagnosticBundle {
         $nativeLogsRoot = Join-Path $stageRoot 'native-logs'
         New-Item -ItemType Directory -Path $nativeLogsRoot -Force | Out-Null
         foreach ($file in @(Get-BeamFGNativeDiagnosticLogs -GameRoot $GameRoot)) {
-            Copy-DiagnosticTextTail -Source $file.FullName -Destination (Join-Path $nativeLogsRoot $file.Name) | Out-Null
+            Copy-DiagnosticTextTail -Source $file.FullName -Destination (Join-Path $nativeLogsRoot $file.Name) -Sanitize:$sanitize | Out-Null
         }
         if ($report.advancedDiagnostics) {
             $capturePath = Join-Path $GameRoot 'Bin64\Beam-FG\logs\fsr-capture.bin'
@@ -346,14 +601,16 @@ function Export-BeamFGDiagnosticBundle {
         $managerLogsRoot = Join-Path $diagnosticRoot 'manager-logs'
         if (Test-Path -LiteralPath $managerLogsRoot -PathType Container) {
             $destination = Join-Path $stageRoot 'manager-logs'; New-Item -ItemType Directory -Path $destination -Force | Out-Null
-            foreach ($file in @(Get-ChildItem -LiteralPath $managerLogsRoot -Filter '*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 7)) { Copy-Item -LiteralPath $file.FullName -Destination $destination -Force }
+            foreach ($file in @(Get-ChildItem -LiteralPath $managerLogsRoot -Filter '*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 7)) {
+                Copy-SanitizedDiagnosticFile -Source $file.FullName -Destination (Join-Path $destination $file.Name) -Sanitize:$sanitize | Out-Null
+            }
         }
         $updatesRoot = Join-Path $UserRoot 'Beam-FG\updates'
         if (Test-Path -LiteralPath $updatesRoot -PathType Container) {
             $destination = Join-Path $stageRoot 'transaction-logs'; New-Item -ItemType Directory -Path $destination -Force | Out-Null
             $index = 0
             foreach ($file in @(Get-ChildItem -LiteralPath $updatesRoot -Filter 'update.log' -Recurse -File -Force | Sort-Object LastWriteTime -Descending | Select-Object -First $script:DiagnosticTransactionLogLimit)) {
-                Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $destination ("transaction-{0:d2}.log" -f $index)) -Force
+                Copy-SanitizedDiagnosticFile -Source $file.FullName -Destination (Join-Path $destination ("transaction-{0:d2}.log" -f $index)) -Sanitize:$sanitize | Out-Null
                 $index++
             }
         }
@@ -373,7 +630,10 @@ Export-ModuleMember -Function @(
     'Get-BeamFGManagerSettings',
     'Set-BeamFGAdvancedDiagnostics',
     'Set-BeamFGNativeDiagnosticLogging',
+    'Sync-BeamFGNativeDiagnosticLogging',
     'Write-BeamFGDiagnosticLog',
+    'Protect-BeamFGDiagnosticText',
+    'Get-BeamFGEnvironmentDiagnostics',
     'Get-BeamFGDiagnosticSummary',
     'Export-BeamFGDiagnosticBundle'
 )

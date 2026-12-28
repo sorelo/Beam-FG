@@ -29,6 +29,9 @@ $script:PatchPaths = @(
     Join-Path $script:RendererRoot 'dlssg-hud-detection.patch'
     Join-Path $script:RendererRoot 'vram-leak-fixes.patch'
     Join-Path $script:RendererRoot 'beamng-dx12-renderpass-hudfix.patch'
+    Join-Path $script:RendererRoot 'beamng-dx12-perf-and-fixes.patch'
+    Join-Path $script:RendererRoot 'steam-overlay-enable.patch'
+    Join-Path $script:RendererRoot 'beamng-frame-pacer.patch'
 )
 $script:ResourceTemplatePath = Join-Path $script:RendererRoot 'Beam-FG.rc'
 
@@ -169,8 +172,11 @@ function Initialize-UpstreamCache {
         )
     }
 
-    $origin = (& $GitPath -C $script:SourceRoot remote get-url origin).Trim()
-    if ($LASTEXITCODE -ne 0) { throw 'Unable to read the cached renderer origin.' }
+    $originRaw = & $GitPath -C $script:SourceRoot remote get-url origin
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$originRaw)) {
+        throw 'Unable to read the cached renderer origin.'
+    }
+    $origin = ([string]$originRaw).Trim()
     if ($origin.TrimEnd('/') -ne $Metadata.Repository.TrimEnd('/')) {
         throw "The native source cache uses an unexpected origin: $origin"
     }

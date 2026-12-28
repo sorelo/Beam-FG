@@ -25,9 +25,33 @@ function Sync-NativeDiagnosticPreference {
     $diagnosticsModule = Join-Path $PackageRoot 'manager\Beam-FG.Diagnostics.psm1'
     if (-not (Test-Path -LiteralPath $diagnosticsModule -PathType Leaf)) { return }
     Import-Module $diagnosticsModule -Force
+    if ($null -ne (Get-Command Sync-BeamFGNativeDiagnosticLogging -ErrorAction SilentlyContinue)) {
+        Sync-BeamFGNativeDiagnosticLogging -GameRoot $GameRoot -UserRoot $UserRoot | Out-Null
+        return
+    }
     if ($null -eq (Get-Command Set-BeamFGNativeDiagnosticLogging -ErrorAction SilentlyContinue)) { return }
     $settings = Get-BeamFGManagerSettings -UserRoot $UserRoot
     Set-BeamFGNativeDiagnosticLogging -GameRoot $GameRoot -Enabled ([bool]$settings.advancedDiagnostics) | Out-Null
+}
+
+function Invoke-WithFileRetry {
+    param(
+        [Parameter(Mandatory)][scriptblock]$Action,
+        [Parameter(Mandatory)][string]$Description
+    )
+    $lastError = $null
+    for ($attempt = 1; $attempt -le $script:FileMoveAttemptLimit; $attempt++) {
+        try {
+            & $Action
+            return
+        } catch {
+            $lastError = $_.Exception.Message
+            if ($attempt -lt $script:FileMoveAttemptLimit) {
+                Start-Sleep -Milliseconds $script:RetryDelayMilliseconds
+            }
+        }
+    }
+    throw "$Description failed after $script:FileMoveAttemptLimit attempts: $lastError"
 }
 
 function Test-PathInsideRoot {
@@ -37,26 +61,14 @@ function Test-PathInsideRoot {
     return $full.StartsWith($allowed + '\', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
-function Move-WithRetry {
-    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination)
-    $lastError = $null
-    for ($attempt = 1; $attempt -le $script:FileMoveAttemptLimit; $attempt++) {
-        try {
-            Move-Item -LiteralPath $Source -Destination $Destination -Force
-            return
-        } catch {
-            $lastError = $_.Exception.Message
-            Start-Sleep -Milliseconds $script:RetryDelayMilliseconds
-        }
-    }
-    throw "Unable to move $Source to $Destination after multiple attempts: $lastError"
-}
-
 function Clear-DirectoryContents {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
     foreach ($item in Get-ChildItem -LiteralPath $Path -Force) {
-        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        $target = $item.FullName
+        Invoke-WithFileRetry -Description "Remove $target" -Action {
+            Remove-Item -LiteralPath $target -Recurse -Force
+        }
     }
 }
 
@@ -64,7 +76,46 @@ function Copy-DirectoryContents {
     param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination)
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
-        Copy-Item -LiteralPath $item.FullName -Destination $Destination -Recurse -Force
+        $sourceItem = $item.FullName
+        Invoke-WithFileRetry -Description "Copy $sourceItem to $Destination" -Action {
+            Copy-Item -LiteralPath $sourceItem -Destination $Destination -Recurse -Force
+        }
+    }
+}
+
+function Remove-CompletedUpdateArtifacts {
+    param(
+        [Parameter(Mandatory)][string]$WorkRoot,
+        [Parameter(Mandatory)][string]$UserRoot
+    )
+    $updatesRoot = Join-Path $UserRoot 'Beam-FG\updates'
+    if (-not (Test-PathInsideRoot -Path $WorkRoot -Root $updatesRoot)) { return }
+
+    try {
+        $extractedPath = Join-Path $WorkRoot 'extracted'
+        if (Test-Path -LiteralPath $extractedPath) {
+            Remove-Item -LiteralPath $extractedPath -Recurse -Force
+        }
+        foreach ($artifact in @(Get-ChildItem -LiteralPath $WorkRoot -File -Force -ErrorAction SilentlyContinue | Where-Object {
+            $_.Extension -in @('.zip', '.sha256')
+        })) {
+            Remove-Item -LiteralPath $artifact.FullName -Force
+        }
+
+        if (Test-Path -LiteralPath $updatesRoot -PathType Container) {
+            $resolvedCurrent = [System.IO.Path]::GetFullPath($WorkRoot).TrimEnd('\')
+            $oldDirs = @(Get-ChildItem -LiteralPath $updatesRoot -Directory -Force -ErrorAction SilentlyContinue | Where-Object {
+                ($_.Name -like 'pending-*' -or $_.Name -like 'restore-*') -and
+                [System.IO.Path]::GetFullPath($_.FullName).TrimEnd('\') -ne $resolvedCurrent
+            } | Sort-Object LastWriteTime -Descending)
+            foreach ($oldDir in @($oldDirs | Select-Object -Skip 5)) {
+                if (Test-PathInsideRoot -Path $oldDir.FullName -Root $updatesRoot) {
+                    Remove-Item -LiteralPath $oldDir.FullName -Recurse -Force
+                }
+            }
+        }
+    } catch {
+        Write-UpdateLog -Message "Cleanup warning: $($_.Exception.Message)"
     }
 }
 
@@ -79,6 +130,12 @@ function Set-PreservedFrameGenerationSettings {
     }
     if ([bool]$Snapshot.multiplierExists) {
         Set-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier' -Value ([int]$Snapshot.multiplier)
+    }
+    if ($Snapshot.PSObject.Properties.Name -contains 'framePacerEnabledExists' -and [bool]$Snapshot.framePacerEnabledExists) {
+        Set-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerEnabled' -Value ([bool]$Snapshot.framePacerEnabled)
+    }
+    if ($Snapshot.PSObject.Properties.Name -contains 'framePacerTargetFpsExists' -and [bool]$Snapshot.framePacerTargetFpsExists) {
+        Set-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerTargetFps' -Value ([int]$Snapshot.framePacerTargetFps)
     }
     $json = $settings | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($settingsPath, $json, [System.Text.UTF8Encoding]::new($false))
@@ -145,10 +202,15 @@ try {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required update file not found: $required" }
     }
     $stagedVersion = (Get-Content -LiteralPath (Join-Path $stagedPackageRoot 'VERSION') -Raw).Trim()
-    if ($stagedVersion -ne [string]$script:Request.expectedVersion) { throw "Staged version $stagedVersion does not match the requested version." }
     $stagedUpdateModule = Import-Module (Join-Path $stagedPackageRoot 'manager\Beam-FG.Update.psm1') -Force -PassThru
-    & "$($stagedUpdateModule.Name)\Assert-BeamFGStagedPackage" -PackageRoot $stagedPackageRoot -ExpectedVersion $stagedVersion
-    Remove-Module $stagedUpdateModule.Name -Force -ErrorAction SilentlyContinue
+    try {
+        if ((& "$($stagedUpdateModule.Name)\Compare-BeamFGVersion" -Left $stagedVersion -Right ([string]$script:Request.expectedVersion)) -ne 0) {
+            throw "Staged version $stagedVersion does not match the requested version $($script:Request.expectedVersion)."
+        }
+        & "$($stagedUpdateModule.Name)\Assert-BeamFGStagedPackage" -PackageRoot $stagedPackageRoot -ExpectedVersion $stagedVersion
+    } finally {
+        Remove-Module $stagedUpdateModule.Name -Force -ErrorAction SilentlyContinue
+    }
 
     Wait-ForManagerExit -ProcessId ([int]$script:Request.managerProcessId)
 
@@ -164,6 +226,8 @@ try {
         $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
         $enabledExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled'
         $multiplierExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier'
+        $pacerEnabledExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerEnabled'
+        $pacerTargetFpsExists = Test-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerTargetFps'
         $settingsSnapshot = [pscustomobject]@{
             available = $true
             path = $settingsPath
@@ -171,6 +235,10 @@ try {
             enabled = if ($enabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationEnabled') } else { $false }
             multiplierExists = $multiplierExists
             multiplier = if ($multiplierExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFrameGenerationMultiplier') } else { 2 }
+            framePacerEnabledExists = $pacerEnabledExists
+            framePacerEnabled = if ($pacerEnabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerEnabled') } else { $false }
+            framePacerTargetFpsExists = $pacerTargetFpsExists
+            framePacerTargetFps = if ($pacerTargetFpsExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name 'BeamNGFramePacerTargetFps') } else { 120 }
         }
     }
 
@@ -209,8 +277,8 @@ try {
     if ($desiredInstalled) {
         Install-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $desiredProfile -SkipRestorePoint | Out-Null
         Set-PreservedFrameGenerationSettings -Snapshot $desiredSettings
+        Sync-NativeDiagnosticPreference -PackageRoot $packageRoot -GameRoot $gameRoot -UserRoot $userRoot
         $installedStatus = Get-BeamFGStatus -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni)
-        Sync-NativeDiagnosticPreference -PackageRoot $packageRoot -GameRoot $gameRoot -UserRoot ([string]$installedStatus.userRoot)
         if (-not [bool]$installedStatus.installed -or -not [bool]$installedStatus.healthy) {
             $invalidTargets = if ($installedStatus.PSObject.Properties.Name -contains 'checks') {
                 @($installedStatus.checks | Where-Object { -not $_.matchesInstalled }).Count
@@ -222,11 +290,12 @@ try {
         Write-UpdateLog -Message "Installed v$stagedVersion with profile $desiredProfile and restored the selected Frame Generation settings."
     }
 
-    if (Test-Path -LiteralPath $backupParent) {
+    if (-not [string]::IsNullOrWhiteSpace([string]$backupParent) -and (Test-Path -LiteralPath $backupParent)) {
         Remove-Item -LiteralPath $backupParent -Recurse -Force
         $packageBackupRoot = $null
         Write-UpdateLog -Message 'Removed the temporary package rollback copy after the successful transaction.'
     }
+    Remove-CompletedUpdateArtifacts -WorkRoot $workRoot -UserRoot $userRoot
     $transactionResult = [pscustomobject][ordered]@{ success = $true; operation = $operation; fromVersion = $oldVersion; toVersion = $stagedVersion; packageBackup = $packageBackupRoot; log = $script:LogPath }
     Write-TransactionResult -TransactionResult $transactionResult -Path $resultPath
     Write-UpdateLog -Message 'Update completed successfully.'
@@ -254,7 +323,7 @@ try {
             }
             Clear-DirectoryContents -Path $packageRoot
         }
-        if ($null -ne $packageBackupRoot -and (Test-Path -LiteralPath $packageBackupRoot)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$packageBackupRoot) -and (Test-Path -LiteralPath $packageBackupRoot)) {
             Copy-DirectoryContents -Source $packageBackupRoot -Destination $packageRoot
         }
         if ($wasInstalled) {
@@ -264,7 +333,7 @@ try {
             if (-not [bool]$oldStatus.installed) { Install-BeamFG -GameRoot $gameRoot -LauncherIni ([string]$script:Request.launcherIni) -Profile $profile -SkipRestorePoint | Out-Null }
             Set-PreservedFrameGenerationSettings -Snapshot $settingsSnapshot
         }
-        if (Test-Path -LiteralPath $backupParent) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$backupParent) -and (Test-Path -LiteralPath $backupParent)) {
             Remove-Item -LiteralPath $backupParent -Recurse -Force
             $packageBackupRoot = $null
         }

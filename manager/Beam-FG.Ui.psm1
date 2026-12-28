@@ -68,9 +68,22 @@ function New-BeamFGButton {
     $button.Location = New-Object System.Drawing.Point($X, $Y)
     $button.Size = New-Object System.Drawing.Size($Width, $Height)
     $button.Anchor = $Anchor
-    $button.FlatStyle = 'System'
+    $button.FlatStyle = 'Standard'
     $button.UseVisualStyleBackColor = $true
-    $button.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    switch ($Style) {
+        'Accent' {
+            $button.ForeColor = $Colors.Accent
+            $button.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+        }
+        'Danger' {
+            $button.ForeColor = $Colors.Danger
+            $button.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+        }
+        default {
+            $button.ForeColor = $Colors.Text
+            $button.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+        }
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($DialogResult)) {
         $button.DialogResult = $DialogResult

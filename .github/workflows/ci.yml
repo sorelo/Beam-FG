@@ -1,0 +1,40 @@
+name: Beam-FG CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Run Pester test suite
+        shell: powershell
+        run: |
+          $result = Invoke-Pester -Path ./tests/Beam-FG.Tests.ps1 -PassThru
+          if ($result.FailedCount -gt 0) {
+            throw "Pester failed with $($result.FailedCount) failing test(s)."
+          }
+
+      - name: Build and verify release package
+        shell: powershell
+        run: |
+          $version = (Get-Content -LiteralPath ./VERSION -Raw).Trim()
+          $package = ./scripts/build-release.ps1
+          git diff --exit-code -- payload/manifest.json
+          Import-Module ./manager/Beam-FG.Update.psm1 -Force
+          $zipPath = $package.zip
+          $checksumPath = "$zipPath.sha256"
+          Assert-BeamFGUpdateArchive -ZipPath $zipPath -ChecksumPath $checksumPath -ExpectedVersion $version | Out-Null

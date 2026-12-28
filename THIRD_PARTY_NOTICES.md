@@ -26,10 +26,10 @@ Main files and hashes from the validated 0.4.0 package:
 
 | File | SHA-256 |
 | --- | --- |
-| `d3d12.dll` | `c4b6f6320a8ad465334514161911941f769d541f8e8d5186171fbe0027ea1ddc` |
+| `d3d12.dll` | `cdc0437790b11e42df4d101fa981bc66473eb29685bbca5fcfee54b4faf01abf` |
 | `runtime/nvngx_dlssg.dll` | `cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72` |
-| `backend/sm86_backend.dll` | `30ffc6e09a347ccde87ecc6fa54fd7818f5ed8a9353f5c31c2a90835c7f0ca9b` |
-| `kernels/fg_kernels.dll` | `1394c2d5d9cc8938ba3e52b043048d20d6d4c13a019c161b11a3dfd16343ec24` |
+| `backend/sm86_backend.dll` | `8bcf433039bb3188af1d91ff3b3f48cc4004688ac77400893845d342fcc26d74` |
+| `kernels/fg_kernels.dll` | `f2a41079c3b0ecebb4174d06d19bb6cc03f51d60b468333f13ca0c83420cf2ce` |
 
 ## NVIDIA Streamline and NGX
 
@@ -58,8 +58,8 @@ Beam-FG includes the DirectX 12 FidelityFX loader and Frame Generation provider,
 
 | File | Version | SHA-256 |
 | --- | --- | --- |
-| `amd_fidelityfx_loader_dx12.dll` | `2.3.0.2740` | `e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa` |
-| `amd_fidelityfx_framegeneration_dx12.dll` | `4.0.1.2740` | `02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18` |
+| `amd_fidelityfx_loader_dx12.dll` | `2.3.0.2740` | `e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb` |
+| `amd_fidelityfx_framegeneration_dx12.dll` | `4.0.1.2740` | `e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6` |
 | `amd_fidelityfx_vk.dll` | `1.0.1.41314` | `a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78` |
 
 ## Intel XeSS Frame Generation and XeLL

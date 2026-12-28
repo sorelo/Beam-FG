@@ -1,8 +1,8 @@
 # Beam-FG architecture
 
 ```text
-BeamNG DX12 + supported temporal upscaler
-or BeamNG Vulkan + FSR 3/FSR 4 (experimental)
+BeamNG DX12 + DLSS or XeSS
+(FSR/Vulkan hooks remain in the renderer patch stack as inactive/historical paths)
         │
         ▼
 Beam-FG rendering bridge (dxgi.dll)
@@ -12,24 +12,24 @@ Beam-FG rendering bridge (dxgi.dll)
   ├─ adapts the presentation path used by Frame Generation
   └─ signals shutdown safely to NGX
         │
-        ├─ DLSS ─► NVIDIA DLSS Frame Generation
-        ├─ FSR 3/FSR 4 ─► AMD FidelityFX Frame Generation
-        └─ XeSS ─► Intel XeSS Frame Generation
+        ├─ DLSS ─► NVIDIA DLSS Frame Generation (2×–4×)
+        └─ XeSS ─► Intel XeSS Frame Generation (2×)
         │
         ▼
 Swapchain with generated frames
 ```
 
-The Vulkan branch supports the FSR 3 and FSR 4 upscalers with the monolithic FidelityFX SDK 1.1.4 Vulkan provider. Keeping this provider isolated avoids mixing its lifecycle with the incompatible split-loader swapchain lifecycle. Vulkan presentation hooks are installed only for the FidelityFX path. DLSS-G, XeSS-FG, and other unsupported Vulkan modes clear the native Beam-FG backend state and remain on BeamNG's untouched presentation path.
+In Beam-FG v1.12, the active BeamNG `0.41` graphics menu exposes Frame Generation for **DLSS** and **XeSS** on **DirectX 12**. FidelityFX (FSR 3/FSR 4) and Vulkan hooks remain in the underlying renderer patch stack as historical/inactive code paths and are not enabled by the v1.12 UI conditions. When Vulkan or an unsupported mode is active, Beam-FG hides its controls, clears its Frame Generation backend, and leaves BeamNG's native SDR/HDR presentation untouched.
 
 ## BeamNG integration
 
 The installer adds two controls below the supported upscaling settings:
 
 - Frame Generation enable/disable;
-- a 2×–4× multiplier for DLSS; FSR and XeSS use their fixed 2× path.
+- a 2×–4× multiplier for DLSS; XeSS uses its fixed 2× path;
+- an optional precision **Frame Pacer (Base FPS Limit)** toggle and **Target Base FPS** slider (`20–240 FPS`) that paces ungenerated game frames directly using a monotonic QPC deadline, an adaptive high-resolution waitable timer, and a `_mm_pause()` spin-wait (with `FrameLimit::targetFps()` translating to `base * multiplier` for Reflex/XeLL limiters so every backend caps ungenerated FPS consistently, live updates and no restart required).
 
-The controls are visible for DLSS, FSR 3, FSR 4, and XeSS. They remain hidden for BeamNG's internal FSR 3 (Custom) mode because that path does not expose compatible vendor API inputs. At startup, the DLL reads the selected upscaler and chooses the corresponding Frame Generation engine. A runtime upscaler change pauses Frame Generation until the next game launch, avoiding unsafe backend replacement while a swapchain is active. The DLL continues to poll enable and multiplier settings at most twice per second. Its separate overlay, shortcuts, splash screen, debugging UI, plugin loading, sharpening, output scaling, and magnifier remain disabled in the production configuration.
+The controls are visible on DirectX 12 for **DLSS** and **XeSS** (FSR 3/FSR 4 and Vulkan are currently hidden by the v1.12 UI conditions; BeamNG's internal FSR 3 (Custom) mode is also unsupported because it does not expose compatible vendor API inputs). At startup, the DLL reads the selected upscaler and chooses the corresponding Frame Generation engine. A runtime upscaler change pauses Frame Generation until the next game launch, avoiding unsafe backend replacement while a swapchain is active. The DLL continues to poll enable and multiplier settings at most twice per second. Its separate overlay, shortcuts, splash screen, debugging UI, plugin loading, sharpening, output scaling, and magnifier remain disabled in the production configuration.
 
 A small, version-checked shader override keeps BeamNG's native SDR and scRGB mode values under Vulkan, while the DirectX 12 branch can route BeamNG's HDR output through the existing HDR10 encoder. The original shader in the Steam installation is never modified: the generated override is stored at the same relative path in BeamNG's user folder. The DirectX 12 bridge activates only when Windows HDR is active and BeamNG requests HDR; Vulkan never uses that bridge. Installation stops on an unknown vanilla shader layout instead of applying an unverified text replacement.
 
@@ -57,9 +57,9 @@ The manager retains the five newest automatic points. Manual points are kept unt
 
 ## Diagnostics
 
-Standard diagnostics read the existing installation state and managed-file hashes without enabling persistent logging. Advanced mode is an explicit, persisted opt-in under the BeamNG user folder. It records manager actions and errors only; it does not introduce per-frame game instrumentation. Manager logs rotate at 2 MB and only the seven newest files are retained.
+Standard diagnostics read the existing installation state, managed-file hashes, and read-only environment checks (Windows build, HAGS status, GPU VRAM, and third-party injector indicators) without enabling persistent logging. Advanced mode is an explicit, persisted opt-in under the BeamNG user folder. It enables verbose manager logging and switches the native renderer configuration to `LogToFile=true` and `LogLevel=1` (restart BeamNG after changing). Manager logs rotate at 2 MB and only the seven newest files are retained.
 
-Diagnostic export is user-initiated. It stages a structured report plus bounded log excerpts, installation/update state, payload metadata, and GPU/driver information, then writes a ZIP under `Beam-FG\diagnostics\exports`. Temporary staging data is removed in a `finally` block and only the five newest exported bundles are retained. The UI warns that logs and recorded paths may contain personal information before export.
+Diagnostic export is user-initiated. It stages a structured report (including environment checks) plus bounded log excerpts, installation/update state, payload metadata, and GPU/driver information, automatically redacts user profile paths by default, and writes a ZIP under `Beam-FG\diagnostics\exports`. Temporary staging data is removed in a `finally` block and only the five newest exported bundles are retained. The UI still advises reviewing the archive before sharing it publicly.
 
 ## Manager boundaries
 

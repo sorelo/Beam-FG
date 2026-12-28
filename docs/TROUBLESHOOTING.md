@@ -17,7 +17,7 @@ Make sure **Smooth Motion** is turned **Off** in the NVIDIA App for both Global 
 ## Frame Generation does not activate
 
 1. Confirm that BeamNG is using DirectX 12.
-2. Select DLSS, FSR 3, FSR 4, or XeSS in the graphics settings.
+2. Select DLSS or XeSS in the graphics settings (FSR 3/FSR 4 and Vulkan are inactive in v1.12).
 3. Restart BeamNG after changing the upscaler.
 4. Enable **Frame Generation** below the upscaling settings.
 5. Confirm that Hardware-accelerated GPU scheduling is enabled in Windows and restart Windows after changing it.
@@ -63,7 +63,7 @@ The updater restores the previous package and game integration when possible. It
 
 Open **Diagnostics** in the manager and run the standard scan first. If the issue is intermittent, enable **Advanced diagnostic logging**, reproduce the problem, reopen the manager, and select **Export diagnostic bundle**. Disable advanced logging afterward if you no longer need it.
 
-The exported ZIP can contain local folder paths, GPU/driver information, installation state, and excerpts from recent logs. Review the archive before posting it publicly. Advanced mode does not add per-frame logging and should not affect in-game performance.
+The exported ZIP automatically redacts user profile paths by default, but can still contain GPU/driver information, installation state, and excerpts from recent logs. Review the archive before posting it publicly. Advanced mode enables verbose manager logging and native renderer file logging (`LogToFile=true`, `LogLevel=1`); disable it afterward if you no longer need detailed logs.
 
 ## Unstable frame times
 

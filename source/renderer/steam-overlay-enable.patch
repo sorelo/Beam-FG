@@ -1,0 +1,18 @@
+diff --git a/BeamFGEngine/dllmain.cpp b/BeamFGEngine/dllmain.cpp
+index f1a46d0..ccc45ab 100644
+--- a/BeamFGEngine/dllmain.cpp
++++ b/BeamFGEngine/dllmain.cpp
+@@ -1797,11 +1797,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
+             !Config::Instance()->DisableOverlays.has_value())
+             Config::Instance()->DisableOverlays.set_volatile_value(true);
+ 
+-        if (Config::Instance()->DisableOverlays.value_or_default())
+-        {
+-            _wputenv_s(L"SteamNoOverlayUIDrawing", L"1");
+-            SetEnvironmentVariableW(L"SteamNoOverlayUIDrawing", L"1");
+-        }
++        // Keep Steam Overlay UI drawing enabled in BeamNG (for Shift+Tab / Steam Performance Monitor)
++        // while DisableOverlays=true continues blocking third-party overlays via blockOverlayNamesW.
+ 
+         // FSR4 Watermark, overrides environment variable only if set in config
+         // The driver only checks whether the variable exists so disabling has to remove it

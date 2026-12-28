@@ -4,6 +4,7 @@ Native Frame Generation integration for **BeamNG.drive** (`0.41+`), adding in-ga
 
 ## Highlights
 
+- **Built-in precision Frame Pacer** — Optional **base (ungenerated) FPS** cap in **Options → Graphics** (`20–240` base FPS) using monotonic QPC timing, an adaptive high-resolution waitable timer, and a sub-millisecond spin-wait for flat, stutter-free frame pacing with live slider updates. Frame Generation multiplies displayed FPS on top.
 - **Native BeamNG graphics menu** — Adds Frame Generation toggle and multiplier controls directly inside **Options → Graphics**, matching BeamNG's UI language and remembering your selection between launches.
 - **Zero-copy DLSS-G HUD detection** — Tags BeamNG's post-tonemap HUDless compute buffer right before UI compositing so speedometers, gauges, and UI stay sharp in motion with zero copy overhead or FPS loss.
 - **DX12 VRAM leak protection** — Releases Streamline/OptiScaler swapchain resources on resizes and context switches, preventing VRAM buildup during resolution or display changes.
@@ -48,7 +49,7 @@ Native Frame Generation integration for **BeamNG.drive** (`0.41+`), adding in-ga
 ### Tips & Compatibility Notes
 
 - **Checking generated FPS:** BeamNG's built-in FPS counter measures *base* FPS. On NVIDIA GPUs, press **Alt+R** to view the total displayed frame rate and GPU usage in the NVIDIA App overlay. Capping base FPS so GPU usage stays around 80–90% gives the smoothest pacing.
-- **Steam Input & Other Injectors:** Steam Input remains active (`Hotfix.DisableOverlays=true` keeps Shift+Tab drawing disabled while blocking third-party overlays like Discord, Overwolf, EOS, Galaxy, and Ubisoft for stability). Remove any other `dxgi.dll` or `d3d12.dll` injector (such as standalone ReShade/SpecialK proxies) from `Bin64` before installing Beam-FG.
+- **Steam Input & Other Injectors:** Steam Overlay (including the Performance Monitor) and Steam Input remain enabled, while `Hotfix.DisableOverlays=true` continues blocking third-party overlays (Discord, Overwolf, EOS, Galaxy, and Ubisoft) for stability. Remove any other `dxgi.dll` or `d3d12.dll` injector (such as standalone ReShade/SpecialK proxies) from `Bin64` before installing Beam-FG.
 
 ## Updating, Game Updates & Clean Uninstall
 

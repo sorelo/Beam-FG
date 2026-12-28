@@ -1,0 +1,373 @@
+diff --git a/BeamFGEngine/misc/FrameLimit.h b/BeamFGEngine/misc/FrameLimit.h
+index 78895f4..ad68f4c 100644
+--- a/BeamFGEngine/misc/FrameLimit.h
++++ b/BeamFGEngine/misc/FrameLimit.h
+@@ -3,15 +3,16 @@
+ 
+ class FrameLimit
+ {
+-    static int timer_sleep(int64_t hundred_ns);
+-    static int busywait_sleep(int64_t ns);
+-    static int combined_sleep(int64_t ns);
+-
+   public:
+     static void sleep(bool fgActive);
++    static void reset();
++
++    // The ungenerated (base) frame rate to limit to, 0 = none: Config::FramerateLimit, or XeFG's Dynamic MFG target
++    // divided by the active multiplier when that is lower. Used directly by FrameLimit::sleep().
++    static float baseTargetFps();
+ 
+-    // The presented frame rate to limit to, 0 = none: the FPS limit, or XeFG's Dynamic MFG target while it runs with
+-    // "Use target as cap" when that is lower. Every limiter path (Reflex, XeLL, the low latency outputs, this one)
+-    // uses it.
++    // The equivalent presented (displayed) frame rate to limit to, 0 = none: baseTargetFps() scaled by the active FG
++    // multiplier, or XeFG's Dynamic MFG target when that is lower. Used by low-latency limiters (Reflex, XeLL, and
++    // XeFG Dynamic MFG) that operate on presented frame rate.
+     static float targetFps();
+ };
+diff --git a/BeamFGEngine/misc/FrameLimit.cpp b/BeamFGEngine/misc/FrameLimit.cpp
+index 192b191..e0d7e9f 100644
+--- a/BeamFGEngine/misc/FrameLimit.cpp
++++ b/BeamFGEngine/misc/FrameLimit.cpp
+@@ -4,91 +4,190 @@
+ #include "Config.h"
+ #include "State.h"
+ #include <framegen/IFGFeature.h>
+-// #include "hooks/D3D11Hooks.h"
+ 
+-// https://learn.microsoft.com/en-us/windows/win32/sync/using-waitable-timer-objects
+-inline int FrameLimit::timer_sleep(int64_t hundred_ns)
+-{
+-    static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+-    LARGE_INTEGER due_time;
++#include <algorithm>
++#include <cmath>
++#include <intrin.h>
++#include <mutex>
+ 
+-    due_time.QuadPart = -hundred_ns;
++namespace
++{
++std::mutex g_pacerMutex;
++bool g_hasDeadline = false;
++double g_nextDeadlineRelTicks = 0.0;
++float g_lastFpsCap = 0.0f;
++double g_spinMarginSec = 0.0015; // adaptive waitable-timer wake-up margin (1.5 ms initial)
+ 
+-    if (!timer)
+-        return 1;
++LONGLONG GetQpcFrequency()
++{
++    static const LONGLONG freq = [] {
++        LARGE_INTEGER f {};
++        QueryPerformanceFrequency(&f);
++        return f.QuadPart > 0 ? f.QuadPart : 10'000'000LL;
++    }();
++    return freq;
++}
+ 
+-    if (!SetWaitableTimerEx(timer, &due_time, 0, NULL, NULL, NULL, 0))
+-        return 2;
++double NowRelTicks()
++{
++    static const LONGLONG origin = [] {
++        LARGE_INTEGER now {};
++        QueryPerformanceCounter(&now);
++        return now.QuadPart;
++    }();
++    LARGE_INTEGER now {};
++    QueryPerformanceCounter(&now);
++    return static_cast<double>(now.QuadPart - origin);
++}
+ 
+-    if (WaitForSingleObject(timer, 1000) != WAIT_OBJECT_0)
+-        return 3;
++HANDLE GetHighResWaitableTimer()
++{
++    static HANDLE timer = [] {
++        HANDLE h = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++        if (!h)
++            h = CreateWaitableTimerW(nullptr, FALSE, nullptr);
++        return h;
++    }();
++    return timer;
++}
+ 
+-    return 0;
+-};
++uint32_t GetActiveFgMultiplier()
++{
++    auto& state = State::Instance();
++    if (auto fg = state.currentFG; fg != nullptr && fg->IsActive() && !fg->IsPaused())
++        return static_cast<uint32_t>(fg->GetInterpolatedFrameCount() + 1);
++    return 1u;
++}
+ 
+-inline int FrameLimit::busywait_sleep(int64_t ns)
++void PrecisionWaitUntil(double targetRelTicks, double freq)
+ {
+-    auto current_time = Util::GetTimestamp();
+-    auto wait_until = current_time + ns;
+-    while (current_time < wait_until)
++    constexpr double kMinMarginSec = 0.0005;
++    constexpr double kMaxMarginSec = 0.0035;
++    constexpr double kTargetMarginFloorSec = 0.00075;
++    constexpr double kMinTimerSleepSec = 0.0002;
++
++    const double remainingSec = (targetRelTicks - NowRelTicks()) / freq;
++    if (remainingSec <= 0.0)
++        return;
++
++    if (remainingSec > g_spinMarginSec + kMinTimerSleepSec)
+     {
+-        current_time = Util::GetTimestamp();
++        if (HANDLE timer = GetHighResWaitableTimer(); timer != nullptr)
++        {
++            const double sleepSec = remainingSec - g_spinMarginSec;
++            const auto due100ns = static_cast<LONGLONG>(std::llround(sleepSec * 10'000'000.0));
++            if (due100ns > 0)
++            {
++                LARGE_INTEGER due {};
++                due.QuadPart = -due100ns;
++                const double beforeTicks = NowRelTicks();
++                if (SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0))
++                {
++                    if (WaitForSingleObject(timer, 1000) == WAIT_OBJECT_0)
++                    {
++                        const double actualSec = (NowRelTicks() - beforeTicks) / freq;
++                        const double overshootSec = actualSec - sleepSec;
++                        if (overshootSec > 0.0)
++                        {
++                            // Timer woke up late; widen spin margin slightly so we stop missing deadlines
++                            g_spinMarginSec = std::clamp(g_spinMarginSec + overshootSec * 0.5 + 0.0001, kMinMarginSec,
++                                                         kMaxMarginSec);
++                        }
++                        else if (g_spinMarginSec > kTargetMarginFloorSec)
++                        {
++                            // Timer woke up cleanly; slowly decay margin to reduce spin CPU usage
++                            g_spinMarginSec = std::max(kTargetMarginFloorSec, g_spinMarginSec - 0.00001);
++                        }
++                    }
++                }
++            }
++        }
+     }
+-    return 0;
++
++    while (NowRelTicks() < targetRelTicks)
++        _mm_pause();
++}
++} // namespace
++
++void FrameLimit::reset()
++{
++    std::lock_guard<std::mutex> lock(g_pacerMutex);
++    g_hasDeadline = false;
++    g_lastFpsCap = 0.0f;
+ }
+ 
+-inline int FrameLimit::combined_sleep(int64_t ns)
++float FrameLimit::baseTargetFps()
+ {
+-    constexpr int64_t busywait_threshold = 2'000'000; // 2ms
+-    int status {};
+-    auto current_time = Util::GetTimestamp();
+-    if (ns <= busywait_threshold)
+-        status = busywait_sleep(ns);
+-    else
+-        status = timer_sleep((ns - busywait_threshold) / 100);
+-
+-    if (int64_t sleep_deviation = ns - (Util::GetTimestamp() - current_time); sleep_deviation > 0 && !status)
+-        status = busywait_sleep(sleep_deviation);
+-
+-    return status;
++    auto& state = State::Instance();
++    const float baseLimit = Config::Instance()->FramerateLimit.value_or_default();
++
++    if (auto fg = state.currentFG; fg != nullptr && fg->IsActive() && !fg->IsPaused() &&
++                                   state.activeFgOutput == FGOutput::XeFG && state.xefgDynamicCapFps > 0.0f)
++    {
++        const float xefgBaseCap = state.xefgDynamicCapFps / static_cast<float>(fg->GetInterpolatedFrameCount() + 1);
++        if (baseLimit <= 0.0f || xefgBaseCap < baseLimit)
++            return xefgBaseCap;
++    }
++
++    return baseLimit;
+ }
+ 
+ float FrameLimit::targetFps()
+ {
+     auto& state = State::Instance();
+-    auto fpsLimit = Config::Instance()->FramerateLimit.value_or_default();
++    const float baseLimit = Config::Instance()->FramerateLimit.value_or_default();
++    const uint32_t multiplier = GetActiveFgMultiplier();
++    const float presentedLimit = baseLimit > 0.0f ? baseLimit * static_cast<float>(multiplier) : 0.0f;
+ 
+     if (auto fg = state.currentFG; fg != nullptr && fg->IsActive() && !fg->IsPaused() &&
+                                    state.activeFgOutput == FGOutput::XeFG && state.xefgDynamicCapFps > 0.0f &&
+-                                   (fpsLimit <= 0.0f || state.xefgDynamicCapFps < fpsLimit))
++                                   (presentedLimit <= 0.0f || state.xefgDynamicCapFps < presentedLimit))
+     {
+         return state.xefgDynamicCapFps;
+     }
+ 
+-    return fpsLimit;
++    return presentedLimit;
+ }
+ 
+ void FrameLimit::sleep(bool fgActive)
+ {
+-    if (auto fpsCap = targetFps(); fpsCap != 0.0f)
++    (void) fgActive;
++    const float baseFps = baseTargetFps();
++    std::lock_guard<std::mutex> lock(g_pacerMutex);
++
++    if (baseFps <= 0.0f)
+     {
+-        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
++        g_hasDeadline = false;
++        return;
++    }
++
++    const double freq = static_cast<double>(GetQpcFrequency());
++    const double ticksPerFrame = freq / static_cast<double>(baseFps);
++    const double nowTicks = NowRelTicks();
++
++    if (!g_hasDeadline || std::fabs(baseFps - g_lastFpsCap) > 0.01f)
++    {
++        g_nextDeadlineRelTicks = nowTicks + ticksPerFrame;
++        g_hasDeadline = true;
++        g_lastFpsCap = baseFps;
++        return;
++    }
+ 
+-        // The limit counts presented frames, the real frames come once per batch
+-        if (fgActive)
++    if (nowTicks >= g_nextDeadlineRelTicks)
++    {
++        if (nowTicks - g_nextDeadlineRelTicks > ticksPerFrame * 0.5)
+         {
+-            auto fg = State::Instance().CurrentFG();
+-            min_interval_us *= fg != nullptr ? fg->GetInterpolatedFrameCount() + 1 : 2;
++            // Hitch / loading screen / alt-tab: resync cleanly instead of bursting catch-up frames
++            g_nextDeadlineRelTicks = nowTicks + ticksPerFrame;
+         }
+-
+-        static uint64_t previous_frame_time = 0;
+-        uint64_t current_time = Util::GetTimestamp();
+-        uint64_t frame_time = current_time - previous_frame_time;
+-        if (frame_time < 1000 * min_interval_us)
++        else
+         {
+-            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
+-                LOG_ERROR("Sleep command failed: {}", res);
++            // Minor overshoot: keep phase-locked rhythm without letting deadline fall behind now
++            g_nextDeadlineRelTicks = std::max(nowTicks, g_nextDeadlineRelTicks + ticksPerFrame);
+         }
+-        previous_frame_time = Util::GetTimestamp();
++        return;
+     }
++
++    PrecisionWaitUntil(g_nextDeadlineRelTicks, freq);
++    g_nextDeadlineRelTicks += ticksPerFrame;
+ }
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
+index dcc6cf0..0fd7daa 100644
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
+@@ -30,6 +30,7 @@
+ #include <json.hpp>
+ 
+ #include <chrono>
++#include <cmath>
+ #include <cstdlib>
+ #include <filesystem>
+ #include <fstream>
+@@ -52,6 +53,8 @@ constexpr auto BeamNGSettingsPollInterval = std::chrono::milliseconds(500);
+ constexpr auto BeamNGShutdownSignalPollInterval = std::chrono::milliseconds(10);
+ constexpr char BeamNGFGEnabledKey[] = "BeamNGFrameGenerationEnabled";
+ constexpr char BeamNGFGMultiplierKey[] = "BeamNGFrameGenerationMultiplier";
++constexpr char BeamNGFramePacerEnabledKey[] = "BeamNGFramePacerEnabled";
++constexpr char BeamNGFramePacerTargetFpsKey[] = "BeamNGFramePacerTargetFps";
+ constexpr char BeamNGUpscalerKey[] = "GraphicAntialiasType";
+ constexpr wchar_t BeamNGShutdownSignalName[] = L"frame_generation_shutdown.signal";
+ constexpr wchar_t BeamNGRuntimeSettingsName[] = L"frame_generation_runtime.state";
+@@ -63,6 +66,8 @@ struct BeamNGFrameGenerationSettings
+ {
+     bool enabled = false;
+     int multiplier = 2;
++    bool framePacerEnabled = false;
++    int framePacerTargetFps = 0;
+     std::string upscaler;
+     std::optional<bool> runtimeEnabled;
+     std::optional<int> runtimeMultiplier;
+@@ -272,9 +277,35 @@ std::optional<BeamNGFrameGenerationSettings> ReadBeamNGFrameGenerationSettings()
+     settings.enabled = enabled;
+     settings.multiplier = multiplier;
+     settings.upscaler = upscalerIt->get<std::string>();
++
++    const auto pacerEnabledIt = settingsJson.find(BeamNGFramePacerEnabledKey);
++    if (pacerEnabledIt != settingsJson.end() && pacerEnabledIt->is_boolean())
++        settings.framePacerEnabled = pacerEnabledIt->get<bool>();
++
++    const auto pacerTargetIt = settingsJson.find(BeamNGFramePacerTargetFpsKey);
++    if (pacerTargetIt != settingsJson.end() && pacerTargetIt->is_number())
++    {
++        const long parsed = std::lround(pacerTargetIt->get<double>());
++        settings.framePacerTargetFps = std::clamp(static_cast<int>(parsed), 20, 1000);
++    }
++
+     return settings;
+ }
+ 
++bool ApplyBeamNGFramePacer(Config* config, bool enabled, int targetFps)
++{
++    const float effectiveLimit =
++        (enabled && targetFps >= 20) ? static_cast<float>(std::clamp(targetFps, 20, 1000)) : 0.0f;
++    if (std::fabs(config->FramerateLimit.value_or_default() - effectiveLimit) > 0.01f)
++    {
++        config->FramerateLimit.set_volatile_value(effectiveLimit);
++        FrameLimit::reset();
++        LOG_INFO("BeamNG Frame Pacer applied: enabled={}, targetBaseFps={:.0f}", enabled, effectiveLimit);
++        return true;
++    }
++    return false;
++}
++
+ BeamNGFrameGenerationProfile GetBeamNGFrameGenerationProfile(const std::string& upscaler)
+ {
+     if (upscaler == "dlss")
+@@ -408,6 +439,8 @@ void PollBeamNGFrameGenerationSettingsInternal(bool force = false)
+     }
+ 
+     auto* config = Config::Instance();
++    ApplyBeamNGFramePacer(config, settings->framePacerEnabled, settings->framePacerTargetFps);
++
+     const auto activeOutput = State::Instance().activeFgOutput;
+     const bool upscalerChanged = settings->upscaler != beamNGStartupUpscaler;
+     const bool enabled = settings->enabled && !upscalerChanged;
+@@ -458,6 +491,7 @@ void FGHooks::ConfigureBeamNGFrameGeneration()
+         config->FGHUDFix.set_volatile_value(false);
+ 
+     const int multiplier = ApplyBeamNGInterpolationCount(config, profile.output, settings->multiplier);
++    ApplyBeamNGFramePacer(config, settings->framePacerEnabled, settings->framePacerTargetFps);
+ 
+     if (!profile.IsSupported())
+     {
+@@ -1404,6 +1438,7 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+ 
+     if (result == S_OK)
+     {
++        FrameLimit::reset();
+         RefreshFgSwapchainState(This);
+ 
+         if (hdrTransition.managesState && o_FGSCSetColorSpace1 != nullptr)
+@@ -1691,6 +1726,7 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+ 
+     if (result == S_OK)
+     {
++        FrameLimit::reset();
+         RefreshFgSwapchainState(This);
+ 
+         if (hdrTransition.managesState && o_FGSCSetColorSpace1 != nullptr)

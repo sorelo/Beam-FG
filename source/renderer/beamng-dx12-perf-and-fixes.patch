@@ -1,0 +1,193 @@
+diff --git a/BeamFGEngine/hooks/FG_Hooks.cpp b/BeamFGEngine/hooks/FG_Hooks.cpp
+index 459cf69..dcc6cf0 100644
+--- a/BeamFGEngine/hooks/FG_Hooks.cpp
++++ b/BeamFGEngine/hooks/FG_Hooks.cpp
+@@ -137,27 +137,64 @@ std::filesystem::path BeamNGSettingsPath()
+             std::filesystem::path(localAppData) / "BeamNG" / "BeamNG.drive.ini";
+         free(localAppData);
+ 
+-        const auto currentSettingsPath =
+-            std::filesystem::path("current") / "settings" / "settings.json";
++        const auto resolveSettingsCandidate = [](const std::filesystem::path& base) {
++            const auto directSettings = base / "settings" / "settings.json";
++            std::error_code ec;
++            if (std::filesystem::exists(directSettings, ec))
++                return directSettings;
++
++            return base / "current" / "settings" / "settings.json";
++        };
+ 
+         std::ifstream ini(launcherIni);
+         std::string line;
+         while (std::getline(ini, line))
+         {
+-            constexpr char prefix[] = "userFolder =";
+-            if (line.rfind(prefix, 0) != 0)
++            const auto keyStart = line.find_first_not_of(" \t\r\n");
++            if (keyStart == std::string::npos || line.compare(keyStart, 10, "userFolder") != 0)
++                continue;
++
++            const auto afterKey = line.find_first_not_of(" \t", keyStart + 10);
++            if (afterKey == std::string::npos || line[afterKey] != '=')
+                 continue;
+ 
+-            auto value = line.substr(sizeof(prefix) - 1);
++            auto value = line.substr(afterKey + 1);
+             const auto first = value.find_first_not_of(" \t\r\n");
+-            const auto last = value.find_last_not_of(" \t\r\n");
+             if (first == std::string::npos)
+                 break;
+ 
+-            return std::filesystem::path(value.substr(first, last - first + 1)) / currentSettingsPath;
++            const auto last = value.find_last_not_of(" \t\r\n");
++            value = value.substr(first, last - first + 1);
++            if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
++                value = value.substr(1, value.size() - 2);
++
++            if (value.empty())
++                break;
++
++            std::wstring wideValue(value.begin(), value.end());
++            if (wideValue.find(L'%') != std::wstring::npos)
++            {
++                const DWORD needed = ExpandEnvironmentStringsW(wideValue.c_str(), nullptr, 0);
++                if (needed > 0)
++                {
++                    std::wstring expanded(needed, L'\0');
++                    const DWORD written = ExpandEnvironmentStringsW(wideValue.c_str(), expanded.data(), needed);
++                    if (written > 0 && written <= needed)
++                    {
++                        expanded.resize(written - 1);
++                        wideValue = std::move(expanded);
++                    }
++                }
++            }
++
++            std::filesystem::path base(wideValue);
++            if (base.is_relative())
++                base = launcherIni.parent_path() / base;
++
++            return resolveSettingsCandidate(base.lexically_normal());
+         }
+ 
+-        return launcherIni.parent_path() / "BeamNG.drive" / currentSettingsPath;
++        return resolveSettingsCandidate(launcherIni.parent_path() / "BeamNG.drive");
+     }();
+ 
+     return path;
+@@ -324,6 +361,10 @@ void PollBeamNGFrameGenerationSettingsInternal(bool force = false)
+     static auto lastPoll = std::chrono::steady_clock::time_point {};
+     static bool hasPolled = false;
+     static bool pathLogged = false;
++    static bool hasLastSettingsStamp = false;
++    static std::filesystem::file_time_type lastSettingsWriteTime {};
++    static bool lastRuntimeExists = false;
++    static std::filesystem::file_time_type lastRuntimeWriteTime {};
+ 
+     const auto now = std::chrono::steady_clock::now();
+     if (!force && hasPolled && now - lastPoll < BeamNGSettingsPollInterval)
+@@ -331,10 +372,41 @@ void PollBeamNGFrameGenerationSettingsInternal(bool force = false)
+     lastPoll = now;
+     hasPolled = true;
+ 
++    const auto settingsPath = BeamNGSettingsPath();
++    if (settingsPath.empty())
++        return;
++
++    std::error_code settingsEc;
++    const auto settingsWriteTime = std::filesystem::last_write_time(settingsPath, settingsEc);
++    const auto runtimePath = BeamNGRuntimeSettingsPath();
++    std::error_code runtimeExistsEc;
++    const bool runtimeExists = std::filesystem::exists(runtimePath, runtimeExistsEc);
++    std::error_code runtimeTimeEc;
++    std::filesystem::file_time_type runtimeWriteTime {};
++    if (runtimeExists)
++        runtimeWriteTime = std::filesystem::last_write_time(runtimePath, runtimeTimeEc);
++
++    if (!force && hasLastSettingsStamp && !settingsEc && !runtimeExistsEc &&
++        (!runtimeExists || !runtimeTimeEc) &&
++        settingsWriteTime == lastSettingsWriteTime &&
++        runtimeExists == lastRuntimeExists &&
++        (!runtimeExists || runtimeWriteTime == lastRuntimeWriteTime))
++    {
++        return;
++    }
++
+     const auto settings = ReadBeamNGFrameGenerationSettings();
+     if (!settings.has_value())
+         return;
+ 
++    if (!settingsEc && !runtimeExistsEc && (!runtimeExists || !runtimeTimeEc))
++    {
++        lastSettingsWriteTime = settingsWriteTime;
++        lastRuntimeExists = runtimeExists;
++        lastRuntimeWriteTime = runtimeWriteTime;
++        hasLastSettingsStamp = true;
++    }
++
+     auto* config = Config::Instance();
+     const auto activeOutput = State::Instance().activeFgOutput;
+     const bool upscalerChanged = settings->upscaler != beamNGStartupUpscaler;
+@@ -2039,8 +2111,10 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+     if (This == oldSwapChain)
+     {
+         LOG_DEBUG("Release called on old swapchain, forwarding release");
+-        oldSwapChain = nullptr;
+-        return o_FGRelease(This);
++        const ULONG ref = o_FGRelease(This);
++        if (ref == 0)
++            oldSwapChain = nullptr;
++        return ref;
+     }
+ 
+ #if (XEFG_RESOURCE_REF_LIMIT == 0)
+diff --git a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
+index 34060f4..73a721b 100644
+--- a/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
++++ b/BeamFGEngine/resource_tracking/ResTrack_dx12.cpp
+@@ -2011,6 +2011,9 @@ void ResTrack_Dx12::hkResourceBarrier(ID3D12GraphicsCommandList* This, UINT NumB
+     if (scDesc.Width == 0 || scDesc.Height == 0 || fg == nullptr)
+         return;
+ 
++    if (This->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT)
++        return;
++
+     const bool extendedHudfix = Config::Instance()->FGHUDFixExtended.value_or_default();
+     const bool dlssgOutput = (state.activeFgOutput == FGOutput::DLSSG);
+     constexpr auto unsupportedFlags =
+@@ -2052,9 +2055,6 @@ void ResTrack_Dx12::hkResourceBarrier(ID3D12GraphicsCommandList* This, UINT NumB
+         if (!formatCompatible && !extendedHudfix)
+             continue;
+ 
+-        if (This->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT)
+-            break;
+-
+         if (formatCompatible && dlssgOutput)
+         {
+             Dx12Resource setResource {};
+@@ -2073,10 +2073,12 @@ void ResTrack_Dx12::hkResourceBarrier(ID3D12GraphicsCommandList* This, UINT NumB
+             {
+                 Hudfix_Dx12::MarkHudlessCaptured();
+ 
++                static std::mutex logMutex;
+                 static UINT64 lastW = 0;
+                 static UINT lastH = 0;
+                 static DXGI_FORMAT lastFmt = DXGI_FORMAT_UNKNOWN;
+                 static D3D12_RESOURCE_STATES lastState = D3D12_RESOURCE_STATE_COMMON;
++                std::lock_guard<std::mutex> lock(logMutex);
+                 if (lastW != resDesc.Width || lastH != resDesc.Height || lastFmt != resDesc.Format || lastState != after)
+                 {
+                     lastW = resDesc.Width;
+@@ -2723,6 +2725,12 @@ void ResTrack_Dx12::HookDevice(ID3D12Device* device)
+     if (device == nullptr)
+         return;
+ 
++    if (dlssgOnly)
++    {
++        HookCommandList(device);
++        return;
++    }
++
+     if (!dlssgOnly)
+     {
+         bool initializeTracking = false;

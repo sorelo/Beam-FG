@@ -21,21 +21,42 @@ $releaseEntries = @(
     'Reinstall Beam-FG after BeamNG update.cmd', 'Uninstall Beam-FG.cmd',
     'manager', 'payload', 'docs', 'licenses', 'source'
 )
-foreach ($entry in $releaseEntries) {
-    Copy-Item -LiteralPath (Join-Path $repoRoot $entry) -Destination $packageRoot -Recurse -Force
-}
 
-Compress-Archive -LiteralPath $packageRoot -DestinationPath $zipPath -CompressionLevel Optimal
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
-    $invalid = @($zip.Entries | Where-Object {
-        $normalizedName = $_.FullName.Replace('\', '/')
-        -not $normalizedName.StartsWith('Beam-FG/', [System.StringComparison]::OrdinalIgnoreCase)
-    })
-    if ($invalid.Count -gt 0) { throw 'The ZIP contains files outside the Beam-FG folder.' }
+    foreach ($entry in $releaseEntries) {
+        Copy-Item -LiteralPath (Join-Path $repoRoot $entry) -Destination $packageRoot -Recurse -Force
+    }
+
+    $zipOut = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Force | Sort-Object FullName) {
+            $relative = $file.FullName.Substring($packageRoot.Length).TrimStart('\').Replace('\', '/')
+            $entryName = "Beam-FG/$relative"
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zipOut,
+                $file.FullName,
+                $entryName,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            )
+        }
+    } finally {
+        $zipOut.Dispose()
+    }
+
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $invalid = @($zip.Entries | Where-Object {
+            $_.FullName.Contains('\') -or
+            -not $_.FullName.StartsWith('Beam-FG/', [System.StringComparison]::OrdinalIgnoreCase)
+        })
+        if ($invalid.Count -gt 0) { throw 'The ZIP contains files outside the Beam-FG folder or with invalid path separators.' }
+    } finally {
+        $zip.Dispose()
+    }
 } finally {
-    $zip.Dispose()
+    if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
 }
 
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()

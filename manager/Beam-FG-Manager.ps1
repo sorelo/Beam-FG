@@ -10,6 +10,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$script:ProfileSpecified = $PSBoundParameters.ContainsKey('Profile')
 Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Core.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Update.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Beam-FG.Diagnostics.psm1') -Force
@@ -50,10 +51,9 @@ function Get-UninstallBackupPath {
 function Sync-NativeDiagnosticPreference {
     param([Parameter(Mandatory)]$InstallationState)
 
-    $settings = Get-BeamFGManagerSettings -UserRoot ([string]$InstallationState.userRoot)
-    Set-BeamFGNativeDiagnosticLogging `
+    Sync-BeamFGNativeDiagnosticLogging `
         -GameRoot ([string]$InstallationState.gameRoot) `
-        -Enabled ([bool]$settings.advancedDiagnostics) | Out-Null
+        -UserRoot ([string]$InstallationState.userRoot) | Out-Null
 }
 
 function Invoke-CommandLineAction {
@@ -65,7 +65,9 @@ function Invoke-CommandLineAction {
             Write-Host 'Important for NVIDIA GPUs: Make sure Smooth Motion is turned OFF in the NVIDIA App (both Global and BeamNG.drive profiles) to avoid severe VRAM leaks and visual artifacts.' -ForegroundColor Yellow
         }
         'Reinstall' {
-            $installationState = Reinstall-BeamFG -GameRoot $GameRoot -LauncherIni $LauncherIni
+            $reinstallParams = @{ GameRoot = $GameRoot; LauncherIni = $LauncherIni }
+            if ($script:ProfileSpecified) { $reinstallParams['Profile'] = $Profile }
+            $installationState = Reinstall-BeamFG @reinstallParams
             Sync-NativeDiagnosticPreference -InstallationState $installationState
             Write-Host "Beam-FG $($installationState.version) reinstalled successfully." -ForegroundColor Green
         }
@@ -130,7 +132,12 @@ $form.ShowIcon = $false
 $form.FormBorderStyle = 'FixedDialog'
 
 $statusDot = New-Object System.Windows.Forms.Label
-$statusDot.Visible = $false
+$statusDot.Text = '●'
+$statusDot.Location = New-Object System.Drawing.Point(14, $initialLayout.StatusTop)
+$statusDot.Size = New-Object System.Drawing.Size(16, 18)
+$statusDot.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$statusDot.ForeColor = $colors.Muted
+$form.Controls.Add($statusDot)
 
 $statusText = New-Object System.Windows.Forms.Label
 $statusText.Text = 'Checking…'
@@ -138,9 +145,6 @@ $statusText.Location = New-Object System.Drawing.Point(31, $initialLayout.Status
 $statusText.Size = New-Object System.Drawing.Size(408, $initialLayout.StatusHeight)
 $statusText.ForeColor = $colors.Text
 $form.Controls.Add($statusText)
-
-$gamePathText = New-Object System.Windows.Forms.Label
-$gamePathText.Visible = $false
 
 function New-ActionButton {
     param([string]$Text, [int]$X, [int]$Width)
@@ -227,11 +231,6 @@ $closeButton = New-BeamFGButton -Text 'Close' -X 363 -Y 14 -Width 82 -Height 28 
 $footer.Controls.Add($closeButton)
 $form.CancelButton = $closeButton
 
-$gamePathBox = New-Object System.Windows.Forms.TextBox
-$gamePathBox.Visible = $false
-$userPathBox = New-Object System.Windows.Forms.TextBox
-$userPathBox.Visible = $false
-
 $logBox = New-Object System.Windows.Forms.TextBox
 $logBox.Location = New-Object System.Drawing.Point(31, $initialLayout.LogTop)
 $logBox.Size = New-Object System.Drawing.Size(408, 130)
@@ -249,9 +248,12 @@ $script:resolvedGameRoot = $null
 $script:resolvedUserRoot = $null
 $script:hasResidualOnly = $false
 $script:updateInfo = $null
-$script:updateJob = $null
+$script:updateRunspace = $null
+$script:updatePowerShell = $null
+$script:updateAsyncResult = $null
 $script:updateCheckWasManual = $false
 $script:detailsExpanded = $false
+$script:isBusy = $false
 
 function Update-MainLayout {
     $preferredStatusHeight = $statusText.GetPreferredSize(
@@ -288,10 +290,11 @@ function Set-DetailsExpanded {
 
 function Set-BusyState {
     param([bool]$Busy)
+    $script:isBusy = $Busy
     foreach ($button in @($installButton, $uninstallButton, $diagnosticButton, $updateButton, $restorePointsButton)) {
         $button.Enabled = -not $Busy
     }
-    if (-not $Busy -and $null -ne $script:updateJob) { $updateButton.Enabled = $false }
+    if (-not $Busy -and $null -ne $script:updateAsyncResult) { $updateButton.Enabled = $false }
     $form.UseWaitCursor = $Busy
     [System.Windows.Forms.Application]::DoEvents()
 }
@@ -364,7 +367,7 @@ function Show-DiagnosticsDialog {
     $dialog.Controls.Add($advancedCheck)
 
     $advancedInfo = New-Object System.Windows.Forms.Label
-    $advancedInfo.Text = 'Enables detailed native and per-frame logs. Restart BeamNG after changing this option.'
+    $advancedInfo.Text = 'Enables verbose manager and native renderer logs (LogLevel=1). Restart BeamNG after changing this option.'
     $advancedInfo.Location = New-Object System.Drawing.Point(35, 73)
     $advancedInfo.Size = New-Object System.Drawing.Size(525, 34)
     $advancedInfo.ForeColor = $colors.Muted
@@ -392,18 +395,29 @@ function Show-DiagnosticsDialog {
     $runScan = {
         try {
             $status = Get-BeamFGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
-            $summary = Get-BeamFGDiagnosticSummary -Status $status
+            $environment = Get-BeamFGEnvironmentDiagnostics -GameRoot $script:resolvedGameRoot
+            $summary = Get-BeamFGDiagnosticSummary -Status $status -Environment $environment
             $lines = [System.Collections.Generic.List[string]]::new()
             $lines.Add("Status: $($summary.health)")
             $lines.Add("Beam-FG: v$($summary.version)")
             if (-not [string]::IsNullOrWhiteSpace([string]$summary.profile)) { $lines.Add("Profile: $($summary.profile)") }
             $lines.Add("Advanced logging: $(if ($advancedCheck.Checked) { 'Enabled' } else { 'Disabled' })")
+            $lines.Add("Windows build: $($environment.osBuild)")
+            $lines.Add("HAGS: $($environment.hagsStatus)")
+            foreach ($gpuEntry in @($environment.gpus)) {
+                $lines.Add("GPU: $($gpuEntry.name) ($($gpuEntry.adapterRamGB) GB VRAM, driver $($gpuEntry.driverVersion))")
+            }
             $lines.Add('')
             if (@($summary.issues).Count -eq 0) {
                 $lines.Add('No issue was detected by the standard integrity checks.')
             } else {
                 $lines.Add('Findings:')
                 foreach ($issue in @($summary.issues)) { $lines.Add("- $issue") }
+            }
+            if (@($summary.warnings).Count -gt 0) {
+                $lines.Add('')
+                $lines.Add('Warnings:')
+                foreach ($warning in @($summary.warnings)) { $lines.Add("- $warning") }
             }
             $resultBox.Lines = $lines.ToArray()
             Write-ManagerLog -Message "Diagnostics scan: $($summary.health)."
@@ -428,7 +442,7 @@ function Show-DiagnosticsDialog {
     $scanButton.Add_Click({ & $runScan })
     $exportButton.Add_Click({
         $answer = [System.Windows.Forms.MessageBox]::Show(
-            'The bundle can contain local folder paths, GPU information, installation state, and recent BeamNG or Beam-FG log excerpts. Review it before sharing. Continue?',
+            'User profile paths are automatically redacted in the exported bundle, though it still contains GPU information, installation state, and recent BeamNG or Beam-FG log excerpts. Review it before sharing. Continue?',
             'Export diagnostic bundle', 'YesNo', 'Warning')
         if ($answer -ne 'Yes') { return }
         try {
@@ -555,10 +569,25 @@ function Show-RestorePointsDialog {
 $updateTimer = New-Object System.Windows.Forms.Timer
 $updateTimer.Interval = 350
 
+function Clear-UpdateAsyncState {
+    if ($null -ne $script:updatePowerShell) {
+        try { $script:updatePowerShell.Stop() } catch {}
+        try { $script:updatePowerShell.Dispose() } catch {}
+        $script:updatePowerShell = $null
+    }
+    if ($null -ne $script:updateRunspace) {
+        try { $script:updateRunspace.Close() } catch {}
+        try { $script:updateRunspace.Dispose() } catch {}
+        $script:updateRunspace = $null
+    }
+    $script:updateAsyncResult = $null
+}
+
 function Complete-UpdateCheck {
     $updateTimer.Stop()
     try {
-        $raw = (Receive-Job -Job $script:updateJob -ErrorAction Stop | Out-String).Trim()
+        $output = $script:updatePowerShell.EndInvoke($script:updateAsyncResult)
+        $raw = ($output | Out-String).Trim()
         $updateCheckResult = $raw | ConvertFrom-Json
         if (-not [bool]$updateCheckResult.success) { throw [string]$updateCheckResult.error }
         $script:updateInfo = $updateCheckResult.data
@@ -580,10 +609,7 @@ function Complete-UpdateCheck {
             [System.Windows.Forms.MessageBox]::Show("Beam-FG could not check GitHub Releases.`r`n`r`n$($_.Exception.Message)", 'Update check unavailable', 'OK', 'Warning') | Out-Null
         }
     } finally {
-        if ($null -ne $script:updateJob) {
-            Remove-Job -Job $script:updateJob -Force -ErrorAction SilentlyContinue
-            $script:updateJob = $null
-        }
+        Clear-UpdateAsyncState
         $updateButton.Enabled = $true
         $script:updateCheckWasManual = $false
     }
@@ -591,27 +617,39 @@ function Complete-UpdateCheck {
 
 function Start-UpdateCheck {
     param([bool]$Manual = $false)
-    if ($null -ne $script:updateJob) { return }
+    if ($null -ne $script:updateAsyncResult) { return }
     $script:updateCheckWasManual = $Manual
     Set-UpdateButtonState -Text 'Checking for updates…' -Enabled $false
     $currentVersion = Get-BeamFGVersion
     $includePrerelease = $false
     $modulePath = Join-Path $PSScriptRoot 'Beam-FG.Update.psm1'
-    $script:updateJob = Start-Job -ScriptBlock {
-        param($ModulePath, $Version, $Prerelease)
-        try {
-            Import-Module $ModulePath -Force
-            $updateInfo = Get-BeamFGUpdateInfo -CurrentVersion $Version -IncludePrerelease ([bool]$Prerelease)
-            [pscustomobject]@{ success = $true; data = $updateInfo; error = $null } | ConvertTo-Json -Depth 12 -Compress
-        } catch {
-            [pscustomobject]@{ success = $false; data = $null; error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
-        }
-    } -ArgumentList $modulePath, $currentVersion, $includePrerelease
-    $updateTimer.Start()
+    try {
+        $script:updateRunspace = [runspacefactory]::CreateRunspace()
+        $script:updateRunspace.Open()
+        $script:updatePowerShell = [powershell]::Create()
+        $script:updatePowerShell.Runspace = $script:updateRunspace
+        [void]$script:updatePowerShell.AddScript({
+            param($ModulePath, $Version, $Prerelease)
+            try {
+                Import-Module $ModulePath -Force
+                $updateInfo = Get-BeamFGUpdateInfo -CurrentVersion $Version -IncludePrerelease ([bool]$Prerelease)
+                [pscustomobject]@{ success = $true; data = $updateInfo; error = $null } | ConvertTo-Json -Depth 12 -Compress
+            } catch {
+                [pscustomobject]@{ success = $false; data = $null; error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
+            }
+        }).AddArgument($modulePath).AddArgument($currentVersion).AddArgument($includePrerelease)
+        $script:updateAsyncResult = $script:updatePowerShell.BeginInvoke()
+        $updateTimer.Start()
+    } catch {
+        Clear-UpdateAsyncState
+        Set-UpdateButtonState -Text 'Check for updates' -Enabled $true
+        Write-ManagerLog -Message "Update check unavailable: $($_.Exception.Message)"
+        $script:updateCheckWasManual = $false
+    }
 }
 
 $updateTimer.Add_Tick({
-    if ($null -ne $script:updateJob -and $script:updateJob.State -in @('Completed', 'Failed', 'Stopped')) {
+    if ($null -ne $script:updateAsyncResult -and $script:updateAsyncResult.IsCompleted) {
         Complete-UpdateCheck
     }
 })
@@ -620,12 +658,11 @@ function Refresh-ManagerStatus {
     try {
         $script:resolvedGameRoot = Resolve-BeamNGGameRoot -GameRoot $GameRoot
         $script:resolvedUserRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
-        $gamePathBox.Text = $script:resolvedGameRoot
-        $userPathBox.Text = $script:resolvedUserRoot
-        $gamePathText.Text = "BeamNG installation: $($script:resolvedGameRoot)"
         $status = Get-BeamFGStatus -GameRoot $script:resolvedGameRoot -LauncherIni $LauncherIni
         $statusText.Text = Format-StatusText -Status $status
         Update-MainLayout
+        $diagnosticButton.Enabled = $true
+        $restorePointsButton.Enabled = $true
         if (-not [bool]$status.installed) {
             $hasResidue = ($status.PSObject.Properties.Name -contains 'hasResidue') -and [bool]$status.hasResidue
             $script:hasResidualOnly = $hasResidue
@@ -648,11 +685,10 @@ function Refresh-ManagerStatus {
         $statusText.Text = "Invalid configuration`r`n$($_.Exception.Message)"
         Update-MainLayout
         $statusDot.ForeColor = $colors.Danger
-        $gamePathBox.Text = if ($null -ne $GameRoot) { $GameRoot } else { 'Package is not in the BeamNG root folder' }
-        $userPathBox.Text = 'Unavailable'
-        $gamePathText.Text = 'BeamNG installation could not be detected.'
         $installButton.Enabled = $false
         $uninstallButton.Enabled = $false
+        $diagnosticButton.Enabled = $false
+        $restorePointsButton.Enabled = $false
         Write-ManagerLog -Message $_.Exception.Message
         return $null
     }
@@ -784,10 +820,17 @@ $updateButton.Add_Click({
     } finally {
         if (-not $launched) {
             Set-BusyState -Busy $false
+            Refresh-ManagerStatus | Out-Null
             if ($null -ne $script:updateInfo -and [bool]$script:updateInfo.UpdateAvailable) {
                 Set-UpdateButtonState -Text "Update to v$($script:updateInfo.LatestVersion)" -UpdateAvailable $true
             }
         }
+    }
+})
+
+$form.Add_FormClosing({
+    if ($script:isBusy) {
+        $_.Cancel = $true
     }
 })
 
@@ -798,10 +841,7 @@ $form.Add_Shown({
 })
 $form.Add_FormClosed({
     $updateTimer.Stop()
-    if ($null -ne $script:updateJob) {
-        Stop-Job -Job $script:updateJob -ErrorAction SilentlyContinue
-        Remove-Job -Job $script:updateJob -Force -ErrorAction SilentlyContinue
-    }
+    Clear-UpdateAsyncState
 })
 [void]$form.ShowDialog()
 

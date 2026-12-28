@@ -152,7 +152,7 @@ function Get-BeamFGUpdateInfo {
     )
 
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $headers = @{
             Accept = 'application/vnd.github+json'
             'User-Agent' = "Beam-FG/$CurrentVersion"
@@ -199,6 +199,7 @@ function Assert-BeamFGUpdateArchive {
         $required = @(
             'Beam-FG/VERSION',
             'Beam-FG/Beam-FG Manager.vbs',
+            'Beam-FG/manager/Beam-FG-Manager.ps1',
             'Beam-FG/manager/Beam-FG.Core.psm1',
             'Beam-FG/manager/Core/Beam-FG.Json.ps1',
             'Beam-FG/manager/Core/Beam-FG.Recovery.ps1',
@@ -251,7 +252,7 @@ function Save-BeamFGUpdatePackage {
     New-Item -ItemType Directory -Path $DestinationRoot -Force | Out-Null
     $zipPath = Join-Path $DestinationRoot ([string]$UpdateInfo.ZipName)
     $checksumPath = Join-Path $DestinationRoot ([string]$UpdateInfo.ChecksumName)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $headers = @{ 'User-Agent' = "Beam-FG/$($UpdateInfo.CurrentVersion)" }
     Invoke-WebRequest -UseBasicParsing -Uri ([string]$UpdateInfo.ZipUrl) -Headers $headers -TimeoutSec 60 -OutFile $zipPath
     Invoke-WebRequest -UseBasicParsing -Uri ([string]$UpdateInfo.ChecksumUrl) -Headers $headers -TimeoutSec 60 -OutFile $checksumPath

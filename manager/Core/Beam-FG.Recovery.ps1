@@ -12,6 +12,8 @@ function Get-BeamFGSettingsSnapshot {
     $settings = ConvertFrom-BeamFGJsonFile -Path $path
     $enabledExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey
     $multiplierExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey
+    $pacerEnabledExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey
+    $pacerTargetFpsExists = Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey
     return [pscustomobject][ordered]@{
         available = $true
         path = $path
@@ -19,6 +21,10 @@ function Get-BeamFGSettingsSnapshot {
         enabled = if ($enabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
         multiplierExists = $multiplierExists
         multiplier = if ($multiplierExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
+        framePacerEnabledExists = $pacerEnabledExists
+        framePacerEnabled = if ($pacerEnabledExists) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey) } else { $false }
+        framePacerTargetFpsExists = $pacerTargetFpsExists
+        framePacerTargetFps = if ($pacerTargetFpsExists) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey) } else { 60 }
     }
 }
 
@@ -35,6 +41,7 @@ function Get-BeamFGRestorePoints {
         try {
             $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
             if ([int]$metadata.schemaVersion -ne $script:RestorePointSchemaVersion) { continue }
+            [void][datetime]$metadata.createdAt
             $metadata | Add-Member -NotePropertyName path -NotePropertyValue $directory.FullName -Force
             $metadata | Add-Member -NotePropertyName packagePath -NotePropertyValue $packagePath -Force
             $metadata | Add-Member -NotePropertyName sizeBytes -NotePropertyValue ([long](Get-Item -LiteralPath $packagePath).Length) -Force
@@ -85,7 +92,34 @@ function New-BeamFGRestorePoint {
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     try {
         $packageZip = Join-Path $destination 'package.zip'
-        Compress-Archive -LiteralPath $packageRoot -DestinationPath $packageZip -CompressionLevel Optimal
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $resolvedPkgRoot = [System.IO.Path]::GetFullPath($packageRoot).TrimEnd('\')
+        $excludedTopDirs = @('.git', '.build-cache', 'dist')
+        $zipOut = [System.IO.Compression.ZipFile]::Open($packageZip, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $topEntries = Get-ChildItem -LiteralPath $resolvedPkgRoot -Force | Where-Object {
+                -not ($_.PSIsContainer -and $excludedTopDirs -contains $_.Name)
+            }
+            foreach ($entry in $topEntries) {
+                $filesToAdd = if ($entry.PSIsContainer) {
+                    Get-ChildItem -LiteralPath $entry.FullName -Recurse -File -Force
+                } else {
+                    @($entry)
+                }
+                foreach ($file in $filesToAdd) {
+                    $relative = $file.FullName.Substring($resolvedPkgRoot.Length).TrimStart('\').Replace('\', '/')
+                    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                        $zipOut,
+                        $file.FullName,
+                        "Beam-FG/$relative",
+                        [System.IO.Compression.CompressionLevel]::Optimal
+                    )
+                }
+            }
+        } finally {
+            $zipOut.Dispose()
+        }
         $stateRecord = Read-BeamFGState -UserRoot $UserRoot -AllowBackup
         $installed = $null -ne $stateRecord
         $state = if ($installed) { $stateRecord.state } else { $null }

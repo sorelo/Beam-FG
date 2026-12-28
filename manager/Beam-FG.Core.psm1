@@ -6,6 +6,8 @@ $script:LegacyProductName = 'FrameGenNG'
 $script:StateFileName = 'install-state.json'
 $script:SettingsEnabledKey = 'BeamNGFrameGenerationEnabled'
 $script:SettingsMultiplierKey = 'BeamNGFrameGenerationMultiplier'
+$script:SettingsFramePacerEnabledKey = 'BeamNGFramePacerEnabled'
+$script:SettingsFramePacerTargetFpsKey = 'BeamNGFramePacerTargetFps'
 $script:RestorePointSchemaVersion = 1
 $script:AutomaticRestorePointLimit = 5
 $script:ManualRestorePointLimit = 10
@@ -106,9 +108,9 @@ function Get-BeamFGGameLanguage {
     $settingsPath = Join-Path $UserRoot 'settings\cloud\settings.json'
     if (Test-Path -LiteralPath $settingsPath -PathType Leaf) {
         try {
-            $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-            if ($settings.PSObject.Properties.Name -contains 'userLanguage') {
-                $language = ([string]$settings.userLanguage).Trim().ToLowerInvariant()
+            $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+            if (Test-BeamFGJsonProperty -Object $settings -Name 'userLanguage') {
+                $language = ([string](Get-BeamFGJsonProperty -Object $settings -Name 'userLanguage')).Trim().ToLowerInvariant()
                 if ($language -match '^(fr|de|es|it|pt|pl|ru|zh|ja|ko)(?:[_-]|$)') { return $Matches[1] }
             }
         } catch {
@@ -129,6 +131,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Multiplier'
             MultiplierTooltip = '2× is recommended for the best balance of smoothness and stability.'
             Recommended = '2× — Recommended'
+            FramePacerEnabled = 'Frame Pacer (Base FPS Limit)'
+            FramePacerEnabledTooltip = "Caps ungenerated (base) game frames with a precision frame pacer for flat frame times. Frame Generation multiplies displayed FPS on top. Disable BeamNG's built-in FPS Limiter for best results."
+            FramePacerTargetFps = 'Target Base FPS'
+            FramePacerTargetFpsTooltip = 'Target ungenerated (base) FPS before Frame Generation (e.g. 60 base FPS = 120 displayed at 2×, 180 at 3×).'
         }
         fr = @{
             Heading = "Génération d’images"
@@ -137,6 +143,10 @@ function Get-BeamFGGameStrings {
             Multiplier = "Multiplicateur"
             MultiplierTooltip = "2× est recommandé pour le meilleur équilibre entre fluidité et stabilité."
             Recommended = "2× — Recommandé"
+            FramePacerEnabled = 'Frame Pacer (limite FPS de base)'
+            FramePacerEnabledTooltip = "Limite les images non générées (FPS de base) avec un frame pacer de précision pour des temps d’image stables. La génération d’images multiplie ensuite les FPS affichés."
+            FramePacerTargetFps = 'FPS de base cibles'
+            FramePacerTargetFpsTooltip = "FPS non générés (de base) ciblés avant la génération d’images (ex. 60 FPS de base = 120 affichés en 2×, 180 en 3×)."
         }
         de = @{
             Heading = 'Frame-Generierung'
@@ -145,6 +155,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Multiplikator'
             MultiplierTooltip = '2× wird für das beste Verhältnis aus Flüssigkeit und Stabilität empfohlen.'
             Recommended = '2× — Empfohlen'
+            FramePacerEnabled = 'Frame Pacer (Basis-FPS-Limit)'
+            FramePacerEnabledTooltip = 'Begrenzt ungenerierte (Basis-)Spielebilder präzise für gleichmäßige Frametimes. Frame-Generierung multipliziert die angezeigten FPS darauf aufbauend.'
+            FramePacerTargetFps = 'Ziel-Basis-FPS'
+            FramePacerTargetFpsTooltip = 'Ungenerierte Ziel-FPS vor der Frame-Generierung (z. B. 60 Basis-FPS = 120 angezeigt bei 2×, 180 bei 3×).'
         }
         es = @{
             Heading = 'Generación de fotogramas'
@@ -153,6 +167,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Multiplicador'
             MultiplierTooltip = 'Se recomienda 2× para obtener el mejor equilibrio entre fluidez y estabilidad.'
             Recommended = '2× — Recomendado'
+            FramePacerEnabled = 'Frame Pacer (límite de FPS base)'
+            FramePacerEnabledTooltip = 'Limita los fotogramas no generados (base) con un limitador de alta precisión para tiempos de fotograma uniformes. La generación de fotogramas multiplica los FPS mostrados encima.'
+            FramePacerTargetFps = 'FPS base objetivo'
+            FramePacerTargetFpsTooltip = 'FPS no generados (base) objetivo antes de la generación de fotogramas (ej. 60 FPS base = 120 mostrados a 2×, 180 a 3×).'
         }
         it = @{
             Heading = 'Generazione fotogrammi'
@@ -161,6 +179,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Moltiplicatore'
             MultiplierTooltip = '2× è consigliato per il miglior equilibrio tra fluidità e stabilità.'
             Recommended = '2× — Consigliato'
+            FramePacerEnabled = 'Frame Pacer (limite FPS base)'
+            FramePacerEnabledTooltip = 'Limita i fotogrammi non generati (base) con alta precisione per frame time costanti. La generazione fotogrammi moltiplica gli FPS visualizzati.'
+            FramePacerTargetFps = 'FPS base target'
+            FramePacerTargetFpsTooltip = 'FPS non generati (base) desiderati prima della generazione fotogrammi (es. 60 FPS base = 120 visualizzati a 2×, 180 a 3×).'
         }
         pt = @{
             Heading = 'Geração de quadros'
@@ -169,6 +191,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Multiplicador'
             MultiplierTooltip = '2× é recomendado para o melhor equilíbrio entre fluidez e estabilidade.'
             Recommended = '2× — Recomendado'
+            FramePacerEnabled = 'Frame Pacer (limite de FPS base)'
+            FramePacerEnabledTooltip = 'Limita os quadros não gerados (base) com precisão para frame times estáveis. A geração de quadros multiplica os FPS exibidos acima disso.'
+            FramePacerTargetFps = 'FPS base alvo'
+            FramePacerTargetFpsTooltip = 'FPS não gerados (base) alvo antes da geração de quadros (ex.: 60 FPS base = 120 exibidos em 2×, 180 em 3×).'
         }
         pl = @{
             Heading = 'Generowanie klatek'
@@ -177,6 +203,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Mnożnik'
             MultiplierTooltip = '2× jest zalecane dla najlepszego balansu płynności i stabilności.'
             Recommended = '2× — Zalecane'
+            FramePacerEnabled = 'Frame Pacer (limit bazowych FPS)'
+            FramePacerEnabledTooltip = 'Precyzyjnie ogranicza niewygenerowane (bazowe) klatki gry dla równych czasów klatek. Generowanie klatek mnoży wyświetlane FPS ponad ten limit.'
+            FramePacerTargetFps = 'Docelowe bazowe FPS'
+            FramePacerTargetFpsTooltip = 'Docelowe niewygenerowane (bazowe) FPS przed generowaniem klatek (np. 60 bazowych = 120 wyświetlanych przy 2×, 180 przy 3×).'
         }
         ru = @{
             Heading = 'Генерация кадров'
@@ -185,6 +215,10 @@ function Get-BeamFGGameStrings {
             Multiplier = 'Множитель'
             MultiplierTooltip = 'Для оптимального баланса плавности и стабильности рекомендуется 2×.'
             Recommended = '2× — Рекомендуется'
+            FramePacerEnabled = 'Frame Pacer (лимит базовых FPS)'
+            FramePacerEnabledTooltip = 'Точно ограничивает несгенерированные (базовые) кадры для ровного времени кадра. Генерация кадров умножает отображаемый FPS поверх лимита.'
+            FramePacerTargetFps = 'Целевой базовый FPS'
+            FramePacerTargetFpsTooltip = 'Целевой несгенерированный (базовый) FPS до генерации кадров (напр., 60 базовых = 120 при 2×, 180 при 3×).'
         }
         zh = @{
             Heading = '帧生成'
@@ -193,6 +227,10 @@ function Get-BeamFGGameStrings {
             Multiplier = '倍数'
             MultiplierTooltip = '建议使用 2×，以获得流畅度和稳定性的最佳平衡。'
             Recommended = '2× — 推荐'
+            FramePacerEnabled = '帧节奏限制 (基础 FPS 上限)'
+            FramePacerEnabledTooltip = '使用高精度帧节奏器限制未生成的（基础）游戏帧以获得平稳帧时间，帧生成会在其基础上倍增显示帧率。'
+            FramePacerTargetFps = '目标基础帧率'
+            FramePacerTargetFpsTooltip = '帧生成前的目标未生成（基础）FPS（例如 60 基础 FPS = 2× 时显示 120，3× 时显示 180）。'
         }
         ja = @{
             Heading = 'フレーム生成'
@@ -201,6 +239,10 @@ function Get-BeamFGGameStrings {
             Multiplier = '倍率'
             MultiplierTooltip = '滑らかさと安定性のバランスには 2× を推奨します。'
             Recommended = '2× — 推奨'
+            FramePacerEnabled = 'フレームペーサー (ベース FPS 上限)'
+            FramePacerEnabledTooltip = '生成前のベースフレームを高精度に制限し、フレームタイムを安定させます。フレーム生成はその上から表示 FPS を倍増します。'
+            FramePacerTargetFps = '目標ベース FPS'
+            FramePacerTargetFpsTooltip = 'フレーム生成前の目標ベース FPS（例: ベース 60 FPS = 2× で 120 表示、3× で 180 表示）。'
         }
         ko = @{
             Heading = '프레임 생성'
@@ -209,6 +251,10 @@ function Get-BeamFGGameStrings {
             Multiplier = '배율'
             MultiplierTooltip = '부드러움과 안정성의 균형을 위해 2×를 권장합니다.'
             Recommended = '2× — 권장'
+            FramePacerEnabled = '프레임 페이서 (기본 FPS 제한)'
+            FramePacerEnabledTooltip = '생성되지 않은 기본 게임 프레임을 고정밀로 제한해 프레임 타임을 일정하게 유지합니다. 프레임 생성이 그 위에 표시 FPS를 배수로 높입니다.'
+            FramePacerTargetFps = '목표 기본 FPS'
+            FramePacerTargetFpsTooltip = '프레임 생성 전 목표 기본 FPS입니다 (예: 기본 60 FPS = 2×에서 120 표시, 3×에서 180 표시).'
         }
     }
     return $strings[(Get-BeamFGGameLanguage -UserRoot $UserRoot)]
@@ -268,6 +314,8 @@ function Read-BeamFGState {
         [switch]$AllowBackup
     )
     $primary = Get-BeamFGStatePath -UserRoot $UserRoot
+    $legacyRoot = [System.IO.Path]::GetFullPath((Join-Path $UserRoot $script:LegacyProductName)).TrimEnd('\')
+    $legacyPrimary = Join-Path $legacyRoot $script:StateFileName
     $candidates = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $primary -PathType Leaf) { $candidates.Add($primary) }
     if ($AllowBackup) {
@@ -278,11 +326,27 @@ function Read-BeamFGState {
             }
         }
     }
+    if (Test-Path -LiteralPath $legacyPrimary -PathType Leaf) { $candidates.Add($legacyPrimary) }
+    if ($AllowBackup) {
+        $legacyBackupRoot = Join-Path $legacyRoot 'backups'
+        if (Test-Path -LiteralPath $legacyBackupRoot -PathType Container) {
+            foreach ($file in Get-ChildItem -LiteralPath $legacyBackupRoot -Filter 'installation-state.json' -Recurse -File -Force | Sort-Object LastWriteTime -Descending) {
+                $candidates.Add($file.FullName)
+            }
+        }
+    }
     foreach ($candidate in $candidates) {
         try {
             $state = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
             if ([string]$state.product -in @($script:ProductName, $script:LegacyProductName) -and $state.PSObject.Properties.Name -contains 'targets') {
-                return [pscustomobject]@{ state = $state; path = $candidate; primaryPath = $primary; recovered = ($candidate -ne $primary) }
+                $isLegacy = ($candidate -ne $primary) -and $candidate.StartsWith($legacyRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)
+                return [pscustomobject]@{
+                    state = $state
+                    path = $candidate
+                    primaryPath = $primary
+                    recovered = ($candidate -ne $primary)
+                    isLegacyState = $isLegacy
+                }
             }
         } catch {
             # Continue to the redundant state copy when the primary file is damaged.
@@ -889,7 +953,7 @@ function Get-GraphicsLayoutPatch {
         },
         (New-BeamFGToggleItem -Label $text.Enabled -Tooltip $text.EnabledTooltip `
             -VisibleCondition 'BeamFGMultiFrameUpscalerSelected'),
-        (New-BeamFGToggleItem -Label "$($text.Enabled) (x2)" -Tooltip $text.EnabledTooltip `
+        (New-BeamFGToggleItem -Label "$($text.Enabled) (2×)" -Tooltip $text.EnabledTooltip `
             -VisibleCondition 'BeamFGFixedMultiplierUpscalerSelected'),
         [pscustomobject][ordered]@{
             version = '0.40'; label = $text.Multiplier
@@ -905,6 +969,24 @@ function Get-GraphicsLayoutPatch {
             )
             lua = ''; basic_interaction = $false
             search = @('label', 'caption', 'tooltip', 'setting', 'optionsSource', 'options')
+        },
+        [pscustomobject][ordered]@{
+            version = '0.40'; label = $text.FramePacerEnabled; tooltip = $text.FramePacerEnabledTooltip
+            setting = $script:SettingsFramePacerEnabledKey; interactive = $true; condition_always_off = $false
+            condition_not_shipping = $false; condition_simplemenu = ''; condition_visible = 'BeamFGSupportedUpscalerSelected'
+            condition_enabled = ''; itemType = 'checkbox'; component = 'OptionsCheckbox'; separateLabel = $true
+            manualApply = $false; manualLua = ''; lua = ''; luaOff = ''; valueOn = $true; valueOff = $false
+            search = @('label', 'caption', 'tooltip', 'setting')
+        },
+        [pscustomobject][ordered]@{
+            version = '0.40'; label = $text.FramePacerTargetFps; tooltip = $text.FramePacerTargetFpsTooltip
+            setting = $script:SettingsFramePacerTargetFpsKey; interactive = $true; condition_always_off = $false
+            condition_not_shipping = $false; condition_simplemenu = ''; condition_visible = 'BeamFGSupportedUpscalerSelected'
+            condition_enabled = $script:SettingsFramePacerEnabledKey; itemType = 'slider'; component = 'BngSlider'
+            separateLabel = $true; manualApply = $false; manualLua = ''; min = 20; max = 240; step = 1
+            compact = $false; valueMultiplier = 1; unit = 'FPS'; lua = ''; basic_interaction = $false
+            inputMin = $null; inputMax = $null; inputStep = $null
+            search = @('label', 'caption', 'tooltip', 'setting')
         }
     )
 
@@ -1038,7 +1120,7 @@ function Test-BeamFGLayoutItem {
     if ($null -eq $Item) { return $false }
     if (Test-BeamFGJsonProperty -Object $Item -Name 'setting') {
         $settingName = [string](Get-BeamFGJsonProperty -Object $Item -Name 'setting')
-        if ($settingName -in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey)) {
+        if ($settingName -in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey, $script:SettingsFramePacerEnabledKey, $script:SettingsFramePacerTargetFpsKey)) {
             return $true
         }
     }
@@ -1274,7 +1356,7 @@ function Remove-BeamFGSettingsKeys {
             continue
         }
         $changed = $false
-        foreach ($key in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey)) {
+        foreach ($key in @($script:SettingsEnabledKey, $script:SettingsMultiplierKey, $script:SettingsFramePacerEnabledKey, $script:SettingsFramePacerTargetFpsKey)) {
             if (Test-BeamFGJsonProperty -Object $settings -Name $key) {
                 Remove-BeamFGJsonProperty -Object $settings -Name $key
                 $changed = $true
@@ -1428,7 +1510,9 @@ function Get-BeamFGResidualItems {
         try {
             $settingsObj = ConvertFrom-BeamFGJsonFile -Path $settingsFile
             if ((Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsEnabledKey) -or
-                (Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsMultiplierKey)) {
+                (Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsMultiplierKey) -or
+                (Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsFramePacerEnabledKey) -or
+                (Test-BeamFGJsonProperty -Object $settingsObj -Name $script:SettingsFramePacerTargetFpsKey)) {
                 $items.Add([pscustomobject]@{ kind = 'UserSettings'; path = $settingsFile })
             }
         } catch {
@@ -1514,6 +1598,18 @@ function Get-BeamFGResidualItems {
         $_.Name -eq 'RTXMFG-Universal.status.json' -or $_.Name -match '^RTXMFG-.*\.(log|csv|dmp)$'
     })) {
         $items.Add([pscustomobject]@{ kind = 'GameMfgArtifact'; path = $artifact.FullName })
+    }
+
+    foreach ($mfgPluginRel in @('Beam-FG\plugins\Beam-FGMFG.asi', 'FrameGenNG\plugins\FrameGenNGMFG.asi')) {
+        $mfgPluginPath = Join-Path $gameBin $mfgPluginRel
+        if (Test-BeamFGNativeBinary -Path $mfgPluginPath -PackageRoot $PackageRoot) {
+            $items.Add([pscustomobject]@{ kind = 'GameMfgPlugin'; path = $mfgPluginPath })
+        }
+    }
+
+    $shutdownSignal = Join-Path $UserRoot 'temp\frame_generation_shutdown.signal'
+    if (Test-Path -LiteralPath $shutdownSignal -PathType Leaf) {
+        $items.Add([pscustomobject]@{ kind = 'UserShutdownSignal'; path = $shutdownSignal })
     }
 
     return $items.ToArray()
@@ -1727,11 +1823,15 @@ function Install-BeamFG {
 
         $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
         $settingsState = @(
-            [pscustomobject][ordered]@{ name = $script:SettingsEnabledKey; existed = $false; value = $null }
-            [pscustomobject][ordered]@{ name = $script:SettingsMultiplierKey; existed = $false; value = $null }
+            (Get-OriginalSettingState -Settings $settings -Name $script:SettingsEnabledKey)
+            (Get-OriginalSettingState -Settings $settings -Name $script:SettingsMultiplierKey)
+            (Get-OriginalSettingState -Settings $settings -Name $script:SettingsFramePacerEnabledKey)
+            (Get-OriginalSettingState -Settings $settings -Name $script:SettingsFramePacerTargetFpsKey)
         )
         Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $false
         Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value 2
+        Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey -Value $false
+        Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey -Value 60
         Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
         Clear-BeamNGShaderCache -UserRoot $userRoot
 
@@ -1805,7 +1905,7 @@ function Uninstall-BeamFG {
         $gameBin = Join-Path $gameRootResolved 'Bin64'
         $legacyDataRoot = Join-Path $userRoot 'FrameGenNG'
         foreach ($entry in $residue) {
-            if ($entry.kind -in @('GameConfig', 'GameEngineConfig', 'GameRuntimeDir', 'GameEngineDir', 'GameNativeBinary', 'GameMfgConfig', 'GameMfgArtifact')) {
+            if ($entry.kind -in @('GameConfig', 'GameEngineConfig', 'GameRuntimeDir', 'GameEngineDir', 'GameNativeBinary', 'GameMfgConfig', 'GameMfgArtifact', 'GameMfgPlugin')) {
                 $targetPath = [string]$entry.path
                 if ((Test-PathUnderRoot -Path $targetPath -Roots @($gameBin)) -and (Test-Path -LiteralPath $targetPath)) {
                     Remove-Item -LiteralPath $targetPath -Recurse -Force
@@ -1822,7 +1922,7 @@ function Uninstall-BeamFG {
 
         Invoke-BeamFGPostUninstallScrub -UserRoot $userRoot -GameRoot $gameRootResolved
         foreach ($entry in $residue) {
-            if ($entry.kind -in @('UserUiLayout', 'UserUiConditions', 'UserSettings', 'UserHdrShader', 'UserLifecycleMod')) {
+            if ($entry.kind -in @('UserUiLayout', 'UserUiConditions', 'UserSettings', 'UserHdrShader', 'UserLifecycleMod', 'UserShutdownSignal')) {
                 $removedItems.Add([string]$entry.path)
             }
         }
@@ -1920,6 +2020,11 @@ function Uninstall-BeamFG {
     New-Item -ItemType Directory -Path (Split-Path -Parent $archiveState) -Force | Out-Null
     Copy-Item -LiteralPath ([string]$stateRecord.path) -Destination $archiveState -Force
     if (Test-Path -LiteralPath $statePath -PathType Leaf) { Remove-Item -LiteralPath $statePath -Force }
+    $recordedStatePath = [string]$stateRecord.path
+    if ((Test-PathUnderRoot -Path $recordedStatePath -Roots @($legacyDataRoot)) -and
+        (Test-Path -LiteralPath $recordedStatePath -PathType Leaf)) {
+        Remove-Item -LiteralPath $recordedStatePath -Force
+    }
     $redundantStatePath = Join-Path $backupRoot 'installation-state.json'
     if (Test-Path -LiteralPath $redundantStatePath -PathType Leaf) { Remove-Item -LiteralPath $redundantStatePath -Force }
     Invoke-BeamFGTechnicalBackupRetention -UserRoot $userRoot
@@ -1936,8 +2041,13 @@ function Uninstall-BeamFG {
 
 function Reinstall-BeamFG {
     [CmdletBinding()]
-    param([string]$GameRoot, [string]$LauncherIni)
+    param(
+        [string]$GameRoot,
+        [string]$LauncherIni,
+        [ValidateSet('Keep', 'Auto', 'LegacyRTX', 'NativeRTX', 'Universal')][string]$Profile = 'Keep'
+    )
 
+    Assert-BeamNGClosed
     $gameRootResolved = Resolve-BeamNGGameRoot -GameRoot $GameRoot
     $userRoot = Resolve-BeamNGUserRoot -LauncherIni $LauncherIni
     $stateRecord = Read-BeamFGState -UserRoot $userRoot -AllowBackup
@@ -1945,18 +2055,27 @@ function Reinstall-BeamFG {
         throw 'Beam-FG is not installed. Use Install.'
     }
     $state = $stateRecord.state
-    $profile = [string]$state.profile
-    $settingsPath = [string]$state.settingsPath
-    $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+    $targetProfile = if ($Profile -eq 'Keep') { [string]$state.profile } else { $Profile }
+    $readSettingsPath = if (-not [string]::IsNullOrWhiteSpace([string]$state.settingsPath) -and (Test-Path -LiteralPath ([string]$state.settingsPath) -PathType Leaf)) {
+        [string]$state.settingsPath
+    } else {
+        Join-Path $userRoot 'settings\settings.json'
+    }
+    $settings = ConvertFrom-BeamFGJsonFile -Path $readSettingsPath
     $enabled = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey) } else { $false }
     $multiplier = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey) } else { 2 }
+    $pacerEnabled = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey) { [bool](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey) } else { $false }
+    $pacerTargetFps = if (Test-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey) { [int](Get-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey) } else { 60 }
     New-BeamFGRestorePoint -UserRoot $userRoot -Reason 'before-reinstall' -GameRoot $gameRootResolved -LauncherIni $LauncherIni | Out-Null
     Uninstall-BeamFG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -SkipRestorePoint | Out-Null
-    $installationState = Install-BeamFG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -Profile $profile -SkipRestorePoint
-    $settings = ConvertFrom-BeamFGJsonFile -Path $settingsPath
+    $installationState = Install-BeamFG -GameRoot $gameRootResolved -LauncherIni $LauncherIni -Profile $targetProfile -SkipRestorePoint
+    $writeSettingsPath = [string]$installationState.settingsPath
+    $settings = ConvertFrom-BeamFGJsonFile -Path $writeSettingsPath
     Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsEnabledKey -Value $enabled
     Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsMultiplierKey -Value $multiplier
-    Write-JsonFile -Value $settings -Path $settingsPath -Depth 100
+    Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerEnabledKey -Value $pacerEnabled
+    Set-BeamFGJsonProperty -Object $settings -Name $script:SettingsFramePacerTargetFpsKey -Value $pacerTargetFps
+    Write-JsonFile -Value $settings -Path $writeSettingsPath -Depth 100
     return $installationState
 }
 
@@ -2030,11 +2149,12 @@ function Get-BeamFGStatus {
         healthy = $healthy
         version = [string]$state.version
         profile = [string]$state.profile
-        gpu = [string]$state.gpu
+        gpu = if ($state.PSObject.Properties.Name -contains 'gpu') { [string]$state.gpu } else { $null }
         gameRoot = $gameRootResolved
         userRoot = $userRoot
         checks = @($checks)
-        statePath = $statePath
+        statePath = [string]$stateRecord.path
+        primaryStatePath = $statePath
         stateRecoveredFromBackup = [bool]$stateRecord.recovered
         actionRequired = if ([bool]$stateRecord.recovered) { 'Reinstall Beam-FG to recreate the primary installation state.' } else { $null }
     }
