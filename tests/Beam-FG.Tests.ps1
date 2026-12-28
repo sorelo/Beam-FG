@@ -15,9 +15,10 @@ BeforeAll {
     Import-Module $script:UiModulePath -Force
 
     function New-MockBeamNGEnvironment {
-    param([string]$Root)
+        param([string]$Root)
 
-    $gameRoot = Join-Path $Root 'Game'
+        $Root = [System.IO.Path]::GetFullPath($Root)
+        $gameRoot = Join-Path $Root 'Game'
     $userRoot = Join-Path $Root 'User'
     $launcherIni = Join-Path $Root 'BeamNG.drive.ini'
 
